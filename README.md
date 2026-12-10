@@ -101,3 +101,5 @@ No se publica nada ni se sincroniza con Git en esta entrega.
 ## Corrección visual 0.4.1
 
 Se retira la cabecera y barra horizontal antigua durante las preguntas. El contador, la pregunta y sus opciones quedan juntos, sin la separación de la tarjeta anterior. El cuestionario se ajusta a la altura de la ventana y conserva solo el progreso vertical. En ventanas excepcionalmente pequeñas queda un desplazamiento interno sin barra visible para que ninguna respuesta sea inaccesible. El dashboard y las fichas largas conservan su desplazamiento normal. Las fichas y el PDF muestran hasta diez universidades reales, sin el texto de opciones adicionales.
+
+Esto es una prueba 
