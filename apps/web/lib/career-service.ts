@@ -1,34 +1,25 @@
-import catalog from '../data/carreras-muestra.json';
-import type { Participant } from './assessment';
+import { RIASEC_LABELS, type RiasecDimension } from '@brujula/core';
+import type { CareerRecommendation } from '../contracts';
 
-export type Offer = typeof catalog.careers[number]['offers'][number];
-export interface Career {
-  slug: string; name: string; description: string; offers: Offer[];
-  reference: Offer; sourceLabel: string;
-}
-const SOURCES: Record<number,string> = {
-  1:'Vacantes web (octubre de 2026)',2:'ENEMDU 2025',3:'Vacantes web + ENEMDU 2025',
-  4:'IESS (marzo de 2025)',5:'Vacantes web + IESS 2025',6:'ENEMDU + IESS 2025',7:'Vacantes web + ENEMDU + IESS 2025',
-};
-function normalized(s: string) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace('DISTRITO METROPOLITANO DE ',''); }
+/**
+ * Carrera recomendada tal como la entrega el backend (POST /api/assessments,
+ * GET /api/assessments/me): afinidad, familia, oferta cercana e ingresos.
+ */
+export type Career = CareerRecommendation;
 
-export interface CareerGateway { list(participant: Participant): Career[] }
-// Las 3 carreras del diseño aprobado siguen siendo una muestra. No se inventa
-// un matching: el Excel no contiene perfiles RIASEC de carreras ni un C-Index.
-export const localCareerGateway: CareerGateway = {
-  list(participant) {
-    return catalog.careers.map(career => {
-      const offers = [...career.offers].sort((a,b) => {
-        const score = (o: Offer) => (participant.canton && normalized(o['Cantón'])===normalized(participant.canton) ? 2 : 0) + (participant.province && normalized(o.Provincia)===normalized(participant.province) ? 1 : 0);
-        return score(b)-score(a);
-      });
-      const reference = offers.find(o => participant.canton && normalized(o['Cantón'])===normalized(participant.canton))
-        ?? offers.find(o => participant.province && normalized(o.Provincia)===normalized(participant.province))
-        ?? offers.find(o=>normalized(o['Cantón'])==='QUITO') ?? offers[0];
-      return {...career,offers,reference,sourceLabel:SOURCES[Number(reference.Fuente)] ?? 'Catálogo proporcionado'};
-    });
-  },
-};
 export function money(value: number | null | undefined) {
   return value == null ? 'Sin dato' : new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+}
+
+/** «Investigativo y Realista»: intereses del participante que comparte la carrera. */
+export function sharedInterests(career: Career): string {
+  const names = career.sharedDimensions.map((d: RiasecDimension) => RIASEC_LABELS[d]);
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+}
+
+/** Nivel principal de la oferta de referencia, en minúsculas legibles. */
+export function levelLabel(level: string): string {
+  const s = level.toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

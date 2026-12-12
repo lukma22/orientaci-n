@@ -1,6 +1,5 @@
-// Local adapter for the native Dapta renderer. No network, storage, or database.
-import { computeScore } from "@quill/engine/browser";
-import { computeResults, FORM_CONFIG } from "@brujula/core";
+// Adaptador local del renderer de Dapta: no envía nada. El test se guarda en
+// app/page.tsx con POST /api/assessments.
 import type {
   BookingCallbackInput,
   SubmissionVisit,
@@ -32,24 +31,10 @@ export async function submitForm(
     visit?: SubmissionVisit;
   },
 ): Promise<SubmitVerdict> {
-  const answers = Object.fromEntries(
-    Object.entries(payload.data).filter(
-      (pair): pair is [string, string] => typeof pair[1] === "string",
-    ),
-  );
-  try {
-    if (!payload.partial) computeResults(answers);
-    return {
-      ok: true,
-      score: computeScore(FORM_CONFIG, answers),
-      outcome: null,
-    };
-  } catch {
-    return {
-      ok: false,
-      message: "Completa todas las preguntas para ver tu perfil.",
-    };
-  }
+  // El renderer ya exige cada pregunta obligatoria. El cálculo y la validación
+  // definitiva los hace el servidor con las preguntas de la base (POST /api/assessments).
+  void payload;
+  return { ok: true, outcome: null };
 }
 export async function recordEvent(
   _account: string,

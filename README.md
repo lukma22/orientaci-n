@@ -29,21 +29,61 @@ Si necesitas otro puerto: `npm run dev -- --port 3001`. Luego abre http://localh
 6. Tras las preguntas 12, 24 y 36, la pregunta se sustituye por un mensaje central de aproximadamente 4,2 segundos. La brújula hace una vuelta completa y se estabiliza en el norte. Se continúa sin pulsar otro botón.
 7. Fundidos y desplazamientos cortos en todas las preguntas; respeta la preferencia de reducir movimiento.
 8. Tema oscuro fijo: fondo `#0a0c0e`, acento `#d3e750`.
-9. Dashboard con las tres carreras del diseño aprobado, barras de intereses, gráfico RIASEC y acciones inferiores uniformes.
+9. Dashboard con las 5 carreras más afines según las respuestas, barras de intereses, gráfico RIASEC y acciones inferiores uniformes.
 10. Cada carrera tiene su página `/carreras/[slug]`, detalles e ingresos del Excel. Se puede volver al dashboard sin repetir el test; también funciona al recargar la ficha dentro de la misma pestaña.
 11. Ventana de correo con el fondo oscurecido. El envío real queda pendiente del backend.
-12. Descarga directa de un PDF A4 de **exactamente cuatro páginas**: dashboard, Derecho, Ciencia de Datos y Comunicación. Es vectorial, lleva el nombre y los puntajes actuales y se genera en el navegador.
+12. Descarga directa de un PDF A4: una página de perfil y una por cada carrera recomendada (6 páginas con 5 carreras). Es vectorial, lleva el nombre y los puntajes actuales y se genera en el navegador.
 13. Tasas de desempleo de la ENEMDU en el dashboard, las fichas y el PDF. La sección «Explorar tasas de desempleo» del dashboard permite consultar títulos, ocupaciones, actividades económicas, categorías ocupacionales y la serie general.
 
 ## Puntajes y carreras: alcance real
 
 El perfil RIASEC **sí se calcula** con las respuestas. Cada dimensión agrupa seis preguntas, suma de 6 a 30 y se normaliza con `(suma - 6) / 24 × 100`, redondeando a entero. El código contiene las tres dimensiones más altas. Si hay empate, el orden es R, I, A, S, E, C y se informa en el dashboard y PDF.
 
-Las tres carreras **son una muestra para demostrar el frontend**, tal como se acordó. Sus datos académicos y de ingresos se extraen del Excel, pero no son el resultado de un matching validado. El Excel no contiene perfiles RIASEC de carreras ni la matriz/fórmula C-Index; esa asociación debe definirse antes de implementar recomendaciones reales. Nombre, etapa y ubicación no modifican el puntaje.
+**Backend:** las carreras se recomiendan según las respuestas, sobre las 657 carreras del Excel. Cada carrera se clasifica en una de las 7 familias profesionales de la batería BIOVOC-18 (FP-01 Ingeniería y tecnología … FP-07 Educación) y recibe un código Holland a partir de su profesión (`packages/brujula-core/src/career-families.ts`). La afinidad (0–100) combina intereses RIASEC (50 %), atracción por familia (25 %), aptitudes (15 %) y entorno laboral (10 %); con el cuestionario actual RIASEC-36 solo se usan los intereses y el resto queda listo para cuando se apliquen los bloques 2, 3 y 6 del cuadernillo. Se devuelven las 5 carreras más afines, con variedad (una por profesión, máximo 3 por familia) y la ubicación solo desempata. Las asociaciones carrera–profesión–familia son orientativas y conviene que un orientador las revise.
+
+**Frontend:** el dashboard muestra esas 5 mejores opciones con su familia, afinidad y desempleo (por título cuando existe la estimación; si no, por la ocupación CIUO de la carrera). Cada una tiene su ficha en `/carreras/[slug]` y su página en el PDF (perfil + 5 carreras = 6 páginas). Nombre y etapa no modifican el puntaje.
 
 La ubicación prioriza las instituciones del catálogo y selecciona una fila de ingresos del cantón o provincia, cuando existe; de lo contrario se usa una referencia de Quito indicando su ubicación real. Los percentiles no se promedian entre filas ni se inventan tasas de empleabilidad. P50 es la mediana y P25–P75 contiene el 50 % central de los ingresos de la fuente. Estos importes son orientativos y la asociación carrera–profesión es provisional según el Excel.
 
 Las tasas de las fichas son estimaciones nacionales con 11 trimestres de la ENEMDU del INEC, de enero de 2023 a septiembre de 2025. La tasa por título usa la población activa que declaró ese título, con sus factores de expansión. El indicador por ocupación o actividad usa el trabajo principal de los ocupados y el último trabajo de los desempleados con experiencia. Los grupos ocupacionales más amplios se presentan como contexto. Las revisiones CIIU 4.0 y 4.1 conservan sus períodos respectivos.
+
+## Arquitectura en capas (Frontend, Backend y DB)
+
+El proyecto está organizado siguiendo una **arquitectura en capas** con principios de Clean Code y separación de responsabilidades, lista para ejecutarse como un único servicio Next.js en **Railway** conectado a **Supabase (PostgreSQL)**:
+
+```text
+orientaci-n/
+├── apps/web/
+│   ├── app/                  # Frontend (páginas UI) + adaptadores HTTP (app/api/*)
+│   ├── components/           # Frontend: componentes React de interfaz
+│   ├── dapta/                # Frontend: motor visual de formularios Dapta
+│   ├── lib/                  # Frontend: gateways de cliente, PDF y utilidades UI
+│   ├── data/                 # Catálogos estáticos en JSON
+│   ├── backend/              # Capa Backend (reglas de aplicación y casos de uso)
+│   │   ├── auth/             # Guardias de acceso para rutas administrativas
+│   │   ├── config/           # Lectura centralizada de variables de entorno
+│   │   ├── errors/           # Errores tipados (ValidationError, DuplicateEmailError)
+│   │   ├── services/         # Casos de uso (assessment, career, feedback, mail)
+│   │   └── validators/       # Validadores puros de entrada
+│   └── db/                   # Capa Base de Datos (persistencia desacoplada)
+│       ├── client/           # Cliente HTTP PostgREST para Supabase
+│       ├── repositories/     # Contratos e implementaciones (Supabase e InMemory)
+│       ├── index.ts          # Fábrica que selecciona Supabase o memoria local
+│       └── types.ts          # Tipos y DTOs de persistencia
+├── packages/
+│   ├── brujula-core/         # Dominio compartido puro (RIASEC-36, scoring, etapas)
+│   └── engine, shared, ...   # Paquetes base de Dapta (@quill)
+└── supabase/
+    └── migrations/           # Esquema SQL versionado para PostgreSQL en Supabase
+```
+
+### Cómo interactúan las capas
+1. **Frontend (`app/`, `components/`, `dapta/`, `lib/`)**: Gestiona la experiencia del usuario (portada, registro, cuestionario, dashboard, fichas y PDF). Nunca accede directamente a la base de datos ni contiene credenciales.
+2. **Adaptadores HTTP (`app/api/*`)**: Route Handlers finos que reciben peticiones REST (`/api/health`, `/api/assessments`, `/api/careers`, `/api/feedback`, `/api/admin/assessments`), delegan a `backend/services/` y traducen errores de dominio a códigos HTTP (`400`, `401`, `409`, `500`).
+3. **Backend (`backend/`)**: Orquesta los casos de uso. Valida entradas en `validators/`, recalcula puntajes RIASEC en el servidor con `@brujula/core`, impide encuestas duplicadas por correo, coordina el envío automático de resultados (`mail.service.ts`) y depende únicamente de las interfaces de `db/`.
+4. **Base de Datos (`db/` + `supabase/migrations/`)**: Implementa la persistencia mediante el patrón Repositorio (`AssessmentRepository`, `FeedbackRepository`). Si `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` están configuradas (ver `apps/web/.env.example`), usa Supabase; en desarrollo local sin credenciales, usa automáticamente almacenamiento en memoria sin afectar el funcionamiento actual.
+
+Para más detalle técnico, consulta `docs/ARQUITECTURA.md` y `docs/ARQUITECTURA_CAPAS.md`.
 
 ## Estructura de archivos
 

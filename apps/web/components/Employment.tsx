@@ -20,8 +20,8 @@ function SourceNote() {
   </p>;
 }
 
-export function CareerEmployment({ slug }: { slug: string }) {
-  const { title, occupation, occupationLabel } = employmentForCareer(slug);
+export function CareerEmployment({ slug, ciuo }: { slug: string; ciuo?: string }) {
+  const { title, occupation, occupationLabel } = employmentForCareer(slug, ciuo);
   return <section className="bdr-panel">
     <h2>Desempleo por título</h2>
     {title ? <>

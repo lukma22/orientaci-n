@@ -1,6 +1,9 @@
 import { findThemePreset } from "@quill/engine/browser";
 import { formConfigSchema } from "@quill/types";
-import { FORM_CONFIG, QUESTIONS } from "@brujula/core";
+import type { Questionnaire } from "./questionnaire";
+
+/** Etapas de la interfaz: 3 × 12 preguntas (ver StageProgress). */
+export const STAGE_SIZE = 12;
 export type ThemeId = "dforms" | "control-room" | "ocean";
 export type TransitionId = "slide" | "fade" | "none";
 export interface Appearance {
@@ -39,17 +42,19 @@ export function readAppearance(raw: string | null): Appearance {
     return { ...DEFAULT_APPEARANCE };
   }
 }
-export function buildNativeConfig(appearance: Appearance = DEFAULT_APPEARANCE) {
+/** Configuración del formulario Dapta a partir del cuestionario de la base de datos. */
+export function buildNativeConfig(
+  questionnaire: Questionnaire,
+  appearance: Appearance = DEFAULT_APPEARANCE,
+) {
   const preset = findThemePreset(appearance.theme)!;
-  const counts = { m1: 0, m2: 0, m3: 0 };
-  const names = {
-    m1: "Etapa 1",
-    m2: "Etapa 2",
-    m3: "Etapa 3",
-  };
-  const totals = { m1: 12, m2: 12, m3: 12 };
+  const total = questionnaire.questions.length;
   return formConfigSchema.parse({
-    ...FORM_CONFIG,
+    version: 1,
+    title: "Brújula",
+    language: "es",
+    layout: "slides",
+    scoring: { enabled: true },
     labels: { back: "Atrás", next: "Continuar", submit: "Ver mi perfil" },
     branding: {
       themePreset: preset.id,
@@ -75,18 +80,23 @@ export function buildNativeConfig(appearance: Appearance = DEFAULT_APPEARANCE) {
       headline: "Tu próximo paso empieza por ti.",
       subheadline:
         "Descubre lo que te mueve, reconoce tus habilidades y explora hacia dónde puedes ir.",
-      trustBadge: "30 intereses · 16 competencias · 6 preferencias",
+      trustBadge: "Tu perfil de intereses",
       ctaText: "Encontrar mi rumbo",
       bannerText: null,
     },
-    steps: QUESTIONS.map((q) => ({
-      ...q.step,
-      helper: `${names[q.module]} · Pregunta ${QUESTIONS.indexOf(q)+1} de 36`,
-      optionLayout: q.kind === "context" ? "cards" : "list",
-      options: q.step.options!.map((o, i) => ({
-        ...o,
-        label: q.kind === "likert" ? `${o.value} · ${o.label}` : o.label,
-        ...(q.kind === "context" ? { icon: String.fromCharCode(65 + i) } : {}),
+    steps: questionnaire.questions.map((q, i) => ({
+      key: q.key,
+      type: "multiple_choice",
+      question: q.text,
+      required: true,
+      flowGroup: "qualification",
+      scoringEnabled: true,
+      helper: `Etapa ${Math.floor(i / STAGE_SIZE) + 1} · Pregunta ${i + 1} de ${total}`,
+      optionLayout: "list",
+      options: questionnaire.options.map((o) => ({
+        value: String(o.value),
+        label: `${o.value} · ${o.label}`,
+        points: o.value,
       })),
     })),
     reveal: {

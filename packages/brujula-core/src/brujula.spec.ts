@@ -1,46 +1,59 @@
-import {describe,it,expect} from 'vitest';
-import {QUESTIONS,demoAnswers,isAnswered,unansweredQuestions,progressPercent} from './form-config';
-import {computeResults} from './scoring';
-import {initialSession,sessionReducer,questionsIn} from './session';
-import type {ModuleId} from './types';
-describe('Cuadernillo RIASEC-36',()=>{
-  it('conserva 36 preguntas intercaladas y 3 etapas de 12',()=>{
-    expect(QUESTIONS).toHaveLength(36);
-    expect(QUESTIONS.map(q=>q.group).join('')).toBe('RIASEC'.repeat(6));
-    for(const module of ['m1','m2','m3'] as ModuleId[])expect(questionsIn(module)).toHaveLength(12);
-    for(const code of 'RIASEC')expect(QUESTIONS.filter(q=>q.group===code)).toHaveLength(6);
+import { describe, expect, it } from 'vitest';
+import { computeProfile, profileFromScores, type ScoringItem } from './scoring';
+import { RIASEC_ORDER } from './labels';
+
+// Cuestionario sintético con la misma forma que el de la base (36 ítems, 6 por
+// dimensión, intercalados, escala 1–5). Sin textos: solo claves y dimensiones.
+const ITEMS: ScoringItem[] = Array.from({ length: 36 }, (_, i) => ({
+  key: `riasec_${String(i + 1).padStart(2, '0')}`,
+  dimension: RIASEC_ORDER[i % 6],
+}));
+const SCALE = [1, 2, 3, 4, 5];
+const uniform = (v: number) => Object.fromEntries(ITEMS.map((q) => [q.key, String(v)]));
+
+describe('computeProfile', () => {
+  it.each([[1, 0], [3, 50], [5, 100]] as const)('normaliza una respuesta uniforme %i a %i', (value, score) => {
+    const p = computeProfile(ITEMS, uniform(value), SCALE);
+    expect(Object.values(p.riasec)).toEqual(Array(6).fill(score));
+    expect(p.code).toBe('RIA');
+    expect(p.hasTopTie).toBe(true);
   });
-  it.each([[1,0],[3,50],[5,100]] as const)('normaliza una respuesta uniforme %i a %i', (value,score)=>{
-    const profile=computeResults(demoAnswers(value));
-    expect(Object.values(profile.riasec)).toEqual(Array(6).fill(score));
-    expect(profile.code).toBe('RIA');expect(profile.hasTopTie).toBe(true);
-    expect(profile.employability).toEqual({});
+  it('suma las seis preguntas de cada dimensión', () => {
+    const v: Record<string, string> = { R: '5', I: '4', A: '1', S: '2', E: '3', C: '1' };
+    const answers = Object.fromEntries(ITEMS.map((q) => [q.key, v[q.dimension]]));
+    const p = computeProfile(ITEMS, answers, SCALE);
+    expect(p.riasec).toEqual({ R: 100, I: 75, A: 0, S: 25, E: 50, C: 0 });
+    expect(p.code).toBe('RIE');
+    expect(p.hasTopTie).toBe(false);
   });
-  it('suma las seis preguntas de cada dimensión a través de las tres etapas',()=>{
-    const answers=demoAnswers(1),value:Record<string,string>={R:'5',I:'4',A:'1',S:'2',E:'3',C:'1'};
-    for(const q of QUESTIONS)answers[q.step.key]=value[q.group];
-    const result=computeResults(answers);
-    expect(result.riasec).toEqual({R:100,I:75,A:0,S:25,E:50,C:0});
-    expect(result.code).toBe('RIE');expect(result.hasTopTie).toBe(false);
+  it('usa la dimensión indicada por la base aunque el número de ítems varíe', () => {
+    const items: ScoringItem[] = [...RIASEC_ORDER.map((d, i) => ({ key: `k${i}`, dimension: d })), { key: 'extra', dimension: 'R' }];
+    const p = computeProfile(items, { k0: 5, k1: 1, k2: 1, k3: 1, k4: 1, k5: 1, extra: 3 }, SCALE);
+    expect(p.riasec.R).toBe(75);
+    expect(p.code[0]).toBe('R');
   });
-  it('rechaza preguntas omitidas y valores fuera de escala',()=>{
-    const a=demoAnswers();delete a.riasec_12;
-    expect(()=>computeResults(a)).toThrow(/Completa/);
-    expect(()=>computeResults({...demoAnswers(),riasec_36:'6'})).toThrow(/Completa/);
-    expect(unansweredQuestions({})).toHaveLength(36);
-    for(const value of ['0','6','texto',''])expect(isAnswered(QUESTIONS[0],{riasec_01:value})).toBe(false);
-    expect(progressPercent({})).toBe(0);expect(progressPercent(demoAnswers())).toBe(100);
+  it('respeta otra escala de la base (p. ej. 0–4)', () => {
+    expect(computeProfile(ITEMS, uniform(2), [0, 1, 2, 3, 4]).riasec.R).toBe(50);
   });
-  it('señala el empate de la tercera dimensión con la cuarta',()=>{
-    const a=demoAnswers(1);
-    for(const q of QUESTIONS)a[q.step.key]=q.group==='R'?'5':q.group==='I'?'4':['A','S'].includes(q.group)?'3':'1';
-    expect(computeResults(a).hasTopTie).toBe(true);
+  it('rechaza respuestas omitidas, fuera de escala y dimensiones sin preguntas', () => {
+    const a = uniform(3);
+    delete a.riasec_12;
+    expect(() => computeProfile(ITEMS, a, SCALE)).toThrow(/Completa/);
+    expect(() => computeProfile(ITEMS, { ...uniform(3), riasec_36: '6' }, SCALE)).toThrow(/Completa/);
+    expect(() => computeProfile([{ key: 'a', dimension: 'R' }], { a: 3 }, SCALE)).toThrow(/no tiene preguntas/);
+    expect(() => computeProfile(ITEMS, uniform(3), [3])).toThrow(/escala/);
   });
-  it('navega por las tres etapas sin saltar respuestas y reinicia',()=>{
-    let s=sessionReducer(initialSession(),{type:'start'});
-    expect(sessionReducer(s,{type:'next'})).toEqual(s);
-    for(const q of QUESTIONS){s=sessionReducer(s,{type:'answer',key:q.step.key,value:'4'});s=sessionReducer(s,{type:'next'});}
-    expect(s.screen).toBe('results');expect(Object.keys(s.answers)).toHaveLength(36);
-    expect(sessionReducer(s,{type:'restart'})).toEqual(initialSession());
+  it('señala el empate de la tercera dimensión con la cuarta', () => {
+    const v: Record<string, string> = { R: '5', I: '4', A: '3', S: '3', E: '1', C: '1' };
+    const answers = Object.fromEntries(ITEMS.map((q) => [q.key, v[q.dimension]]));
+    expect(computeProfile(ITEMS, answers, SCALE).hasTopTie).toBe(true);
+  });
+});
+
+describe('profileFromScores', () => {
+  it('reconstruye el mismo perfil a partir de los puntajes guardados', () => {
+    const answers = Object.fromEntries(ITEMS.map((q, i) => [q.key, String((i % 5) + 1)]));
+    const computed = computeProfile(ITEMS, answers, SCALE);
+    expect(profileFromScores(computed.riasec)).toEqual(computed);
   });
 });

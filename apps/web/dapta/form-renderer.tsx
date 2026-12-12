@@ -1550,7 +1550,7 @@ export function FormRenderer({
   const finishesHere = showContinue && (!!step.terminal || index + 1 === steps.length);
   return (
     <PhaseShell className={`pf${brujulaStages?' brujula-form':''}`} design={design} onKeyDown={onKeyDown} cover={chrome}>
-      {brujulaStages ? <StageProgress index={index} answers={answers as Record<string,string>} celebration={stageCelebration} completedStages={[...celebrated.current].map(key=>Number(key.slice(-2))/12)}/> : null}
+      {brujulaStages ? <StageProgress index={index} answers={answers as Record<string,string>} stepKeys={engineConfig.steps.map(step=>step.key)} celebration={stageCelebration} completedStages={[...celebrated.current].map(key=>(engineConfig.steps.findIndex(step=>step.key===key)+1)/12)}/> : null}
       {!brujulaStages ? <header className="pf__topbar">
         <div className="pf__topbar-inner">
           {index > 0 || coverScreen ? (

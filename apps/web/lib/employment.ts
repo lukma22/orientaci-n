@@ -19,6 +19,9 @@ interface CareerEstimate {
 }
 
 const careerEstimates: Partial<Record<string, CareerEstimate>> = data.fichas;
+const occupationEstimates: Partial<Record<string, EmploymentEstimate>> = data.ocupaciones_ciuo;
+/** CIUO de cuatro dígitos → grupo ocupacional más amplio con estimación. */
+const occupationContext: Partial<Record<string, string | null>> = data.referencia_ciuo_por_codigo;
 const quarters = data.metadatos.trimestres;
 const percent = new Intl.NumberFormat('es-EC', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -26,12 +29,20 @@ export const ENEMDU_PERIOD = quarters[0] + '–' + quarters[quarters.length - 1]
 export const ENEMDU_SOURCE = data.metadatos.referencias[0].url;
 export const TITLE_ESTIMATE_UNAVAILABLE = 'Sin estimación por título';
 
-export function employmentForCareer(slug: string) {
+/**
+ * Desempleo de una carrera. La tasa por título solo existe en las fichas
+ * calculadas; para el resto se usa la ocupación CIUO de la carrera o, si no
+ * hay muestra suficiente, su grupo ocupacional.
+ */
+export function employmentForCareer(slug: string, ciuo?: string) {
   const career = careerEstimates[slug];
-  const exactOccupation = career?.tasa_ocupacion_exacta;
+  const exactOccupation = career ? career.tasa_ocupacion_exacta : ciuo ? occupationEstimates[ciuo] ?? null : null;
+  const context = career
+    ? career.contexto_grupo_ocupacional
+    : ciuo && occupationContext[ciuo] ? occupationEstimates[occupationContext[ciuo]] ?? null : null;
   return {
     title: career?.tasa_por_titulo ?? null,
-    occupation: exactOccupation ?? career?.contexto_grupo_ocupacional ?? null,
+    occupation: exactOccupation ?? context ?? null,
     occupationLabel: exactOccupation ? 'Desempleo en la ocupación' : 'Contexto del grupo ocupacional',
   };
 }

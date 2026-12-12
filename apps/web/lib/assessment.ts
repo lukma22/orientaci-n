@@ -1,43 +1,79 @@
-import { computeResults, type TestAnswers, type TestResults } from '@brujula/core';
+import type { TestAnswers, TestResults } from '@brujula/core';
+import {
+  ACADEMIC_STAGES,
+  CareerRecommendation,
+  MyAssessmentResponse,
+  RiasecProfile,
+  SubmitAssessmentResponse,
+  type AssessmentResult,
+  type SessionUser,
+} from '../contracts';
+import { ApiRequestError, postJson, readApiResponse } from './http';
 
-export const ACADEMIC_STAGES = ['Bachillerato', 'Educación superior', 'Reorientación profesional'] as const;
-export interface Participant {
-  name: string;
-  academicStage: typeof ACADEMIC_STAGES[number];
-  province: string;
-  canton: string;
-}
+export { ACADEMIC_STAGES };
+/** Error de la API; code 'already_completed' = la cuenta ya hizo el test. */
+export { ApiRequestError as AssessmentRequestError };
+
+/** Participante con sesión (datos de su perfil en la base). */
+export type Participant = SessionUser;
+
 export interface Assessment {
-  version: 'riasec36-v1';
+  assessmentId: string;
   participant: Participant;
-  answers: TestAnswers;
+  /** Perfil calculado y guardado por el servidor. */
   profile: TestResults;
+  recommendedCareers: string[];
+  /** Mejores carreras según las respuestas, calculadas por el servidor. */
+  careers: CareerRecommendation[];
   completedAt: string;
 }
-const KEY = 'brujula-completed-riasec36-v1';
-// Almacenamiento temporal de la pestaña; no equivale a una base de datos.
+
+// v3: incluye las carreras recomendadas; las copias anteriores se vuelven a pedir al servidor.
+const KEY = 'brujula-assessment-v3';
+
+/** Copia del resultado en la pestaña para abrir fichas y recargar sin esperar a la red. */
 export const assessmentStore = {
   load(): Assessment | null {
     try {
       const value = JSON.parse(sessionStorage.getItem(KEY) || 'null') as Assessment | null;
-      if (!value || value.version !== 'riasec36-v1' || !value.participant?.name || !ACADEMIC_STAGES.includes(value.participant.academicStage)) return null;
-      return {...value, profile: computeResults(value.answers)};
+      if (!value?.assessmentId || !value.participant?.name || !ACADEMIC_STAGES.includes(value.participant.academicStage)
+        || !RiasecProfile.safeParse(value.profile).success
+        || !CareerRecommendation.array().safeParse(value.careers).success) return null;
+      return value;
     } catch { return null; }
   },
   save(value: Assessment) { try { sessionStorage.setItem(KEY, JSON.stringify(value)); } catch {} },
   clear() { try { sessionStorage.removeItem(KEY); } catch {} },
 };
 
-// Contrato para el futuro backend. El adaptador local no hace llamadas HTTP.
-export interface AssessmentGateway {
-  complete(participant: Participant, answers: TestAnswers): Promise<Assessment>;
-  email(assessment: Assessment, email: string): Promise<void>;
-}
-export const localAssessmentGateway: AssessmentGateway = {
-  async complete(participant, answers) {
-    const assessment: Assessment = {version:'riasec36-v1',participant,answers,profile:computeResults(answers),completedAt:new Date().toISOString()};
+const toAssessment = (participant: Participant, result: AssessmentResult): Assessment => ({
+  assessmentId: result.assessmentId,
+  participant,
+  profile: result.profile,
+  recommendedCareers: result.recommendedCareers,
+  careers: result.careers,
+  completedAt: result.completedAt,
+});
+
+export const assessmentGateway = {
+  /** Envía las respuestas; el servidor calcula y guarda el perfil. Requiere sesión. */
+  async submit(participant: Participant, answers: TestAnswers): Promise<Assessment> {
+    const data = await readApiResponse(
+      await postJson('/api/assessments', { answers }),
+      SubmitAssessmentResponse,
+      'No se pudo guardar tu test. Inténtalo de nuevo.',
+    );
+    const assessment = toAssessment(participant, data);
     assessmentStore.save(assessment);
     return assessment;
   },
-  async email() { throw new Error('El envío por correo estará disponible próximamente.'); },
+  /** Test guardado de la cuenta con sesión, o null si aún no lo hizo. */
+  async mine(participant: Participant): Promise<Assessment | null> {
+    const response = await fetch('/api/assessments/me', { cache: 'no-store', credentials: 'same-origin' });
+    const { assessment } = await readApiResponse(response, MyAssessmentResponse, 'No se pudo cargar tu perfil.');
+    if (!assessment) return null;
+    const value = toAssessment(participant, assessment);
+    assessmentStore.save(value);
+    return value;
+  },
 };
