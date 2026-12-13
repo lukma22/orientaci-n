@@ -16,6 +16,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run build && npm start',
+    env: { SMTP_HOST: '' }, // Las cuentas de prueba usan @example.com: no se les envía correo.
     url: 'http://127.0.0.1:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -34,6 +34,12 @@ export function getEnvConfig(): EnvConfig {
   };
 }
 
+/** Envío de correo disponible (servidor, usuario, contraseña y remitente). */
+export function isMailConfigured(): boolean {
+  const { smtpHost, smtpUser, smtpPass, mailFrom } = getEnvConfig();
+  return Boolean(smtpHost && smtpUser && smtpPass && mailFrom);
+}
+
 /** Base de datos y Auth disponibles (las dos claves y la URL). */
 export function isSupabaseConfigured(): boolean {
   const { supabaseUrl, supabaseServiceRoleKey, supabasePublishableKey } = getEnvConfig();

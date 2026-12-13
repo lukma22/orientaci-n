@@ -2,9 +2,9 @@
 import { useEffect,useRef,useState,type ReactNode } from 'react';
 import Link from 'next/link';
 import { RIASEC_LABELS } from '@brujula/core';
-import type { Assessment } from '../lib/assessment';
+import { assessmentGateway,AssessmentRequestError,type Assessment } from '../lib/assessment';
 import { levelLabel,money,sharedInterests,type Career } from '../lib/career-service';
-import { employmentForCareer,ENEMDU_PERIOD,TITLE_ESTIMATE_UNAVAILABLE,unemploymentRate } from '../lib/employment';
+import { employmentForCareer,ENEMDU_PERIOD,TITLE_ESTIMATE_UNAVAILABLE,titleScope,unemploymentRate } from '../lib/employment';
 import { CareerEmployment,EmploymentExplorer } from './Employment';
 import InterestRadar from './InterestRadar';
 import { Icon } from './Icons';
@@ -17,10 +17,28 @@ function Modal({title,children,onClose}: {title:string;children:ReactNode;onClos
     <h3 id="modal-title">{title}</h3>{children}
   </dialog>;
 }
-/** Tasa que se muestra en la lista: por título si existe; si no, por ocupación. */
+/** Envía el perfil al correo de la cuenta; el servidor no acepta otro destinatario. */
+function EmailModal({email,onClose}: {email:string;onClose:()=>void}) {
+  const [status,setStatus]=useState<'idle'|'sending'|'sent'>('idle');
+  const [error,setError]=useState('');
+  async function send() {
+    if(status==='sending')return;
+    setStatus('sending');setError('');
+    try {await assessmentGateway.emailMine();setStatus('sent');}
+    catch(e) {setError(e instanceof AssessmentRequestError?e.message:'No pudimos enviar el correo. Revisa tu conexión e inténtalo de nuevo.');setStatus('idle');}
+  }
+  return <Modal title="Tu perfil, a mano." onClose={onClose}>
+    {status==='sent'?<p role="status">Enviamos tu perfil a <strong>{email}</strong>. Si no lo ves en unos minutos, revisa el correo no deseado.</p>:<>
+      <p>Enviaremos tu perfil y tus carreras en PDF al correo de tu cuenta: <strong>{email}</strong></p>
+      {error&&<p className="pdf-error" role="alert">{error}</p>}
+      <div className="bdr-dialog-actions"><button className="bdr-action bdr-action-primary" onClick={send} disabled={status==='sending'}>{status==='sending'?'Enviando…':'Enviar mi perfil'}</button></div>
+    </>}
+  </Modal>;
+}
+/** Tasa que se muestra en la lista: por título o campo de estudio; si no, por ocupación. */
 function careerRate(c:Career) {
-  const {title,occupation,occupationLabel}=employmentForCareer(c.slug,c.ciuo);
-  if(title)return {value:unemploymentRate(title),label:'desempleo por título'};
+  const {title,occupation,occupationLabel}=employmentForCareer(c);
+  if(title)return {value:unemploymentRate(title),label:titleScope(title).label};
   if(occupation)return {value:unemploymentRate(occupation),label:occupationLabel.toLowerCase()};
   return null;
 }
@@ -47,7 +65,7 @@ export function CareerDetails({career,careers}: {career:Career;careers:Career[]}
       <p className="bdr-data-note"><strong>Referencia:</strong> {r.canton}, {r.province}.{r.incomeZone?` Alcance: ${r.incomeZone}.`:''}</p>
       <p className="bdr-data-note"><strong>Fuente:</strong> {r.source}.</p>
       <p className="bdr-data-note">Los ingresos son orientativos.</p>
-    </section><CareerEmployment slug={career.slug} ciuo={career.ciuo}/></div>
+    </section><CareerEmployment career={career}/></div>
     <section className="bdr-panel bdr-other-careers"><h2>Revisa tus otras opciones</h2><div className="bdr-related-list">{careers.filter(c=>c.slug!==career.slug).map(c=><Link key={c.slug} href={`/carreras/${c.slug}`} className="bdr-career-link"><span className="bdr-career-name">{c.name}</span><span className="bdr-detail-link">{c.matchScore} % · Ver detalles <Icon name="arrow"/></span></Link>)}</div></section>
   </section>;
 }
@@ -101,7 +119,7 @@ export default function Dashboard({assessment,onRestart,selectedCareer}: {assess
     </section>}
     <section className="bdr-feedback"><div><h2>Ayúdanos a mejorar</h2><p>Tu experiencia nos ayuda a construir una mejor Brújula.</p></div><button className="bdr-text-button" onClick={()=>{setFeedbackSent(false);setModal('feedback');}}>Dejar mi opinión <Icon name="arrow"/></button></section>
     </div>
-    {modal==='email'&&<Modal title="Tu perfil, a mano." onClose={()=>setModal(null)}><p>Ingresa tu correo para recibir una copia de tu perfil.</p><form onSubmit={e=>e.preventDefault()}><label htmlFor="profile-email">Correo electrónico</label><input id="profile-email" name="email" type="email" autoComplete="email" placeholder="tu@correo.com" required/><p className="bdr-form-note">El envío por correo estará disponible próximamente. Por ahora puedes descargar tu PDF.</p><button className="bdr-action bdr-action-primary" type="submit" disabled>Enviar mi perfil</button></form></Modal>}
+    {modal==='email'&&<EmailModal email={assessment.participant.email} onClose={()=>setModal(null)}/>}
     {modal==='repeat'&&<Modal title="¿Cerrar sesión?" onClose={()=>setModal(null)}><p>Tu perfil queda guardado en tu cuenta. Podrás volver a verlo cuando inicies sesión de nuevo.</p><div className="bdr-dialog-actions"><button className="bdr-action" onClick={()=>setModal(null)}>Seguir aquí</button><button className="bdr-action bdr-action-primary" onClick={()=>{setModal(null);onRestart?.();}}>Sí, cerrar sesión</button></div></Modal>}
     {modal==='feedback'&&<Modal title="Te escuchamos." onClose={()=>setModal(null)}>{feedbackSent?<p role="status">Gracias por ayudarnos a encontrar el rumbo. Tu opinión queda en esta sesión de prueba.</p>:<form onSubmit={e=>{e.preventDefault();setFeedbackSent(true);}}><label htmlFor="feedback">¿Qué mejorarías?</label><textarea id="feedback" required maxLength={1200} rows={4}/><p className="bdr-form-note">Esta es una prueba local; tu opinión no se envía a un servidor.</p><button className="bdr-action bdr-action-primary">Guardar opinión de prueba</button></form>}</Modal>}
   </div></div>;

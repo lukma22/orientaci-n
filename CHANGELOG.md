@@ -13,6 +13,24 @@ respuestas servidas solo desde la base de datos y backend sin modo en memoria.
 
 ### Añadido
 
+#### Desempleo por título en todas las carreras
+- `lib/career-titles.ts` enlaza las 657 carreras con el clasificador de títulos CNTP. Antes solo
+  Derecho y Comunicación mostraban la tasa por título; el resto salía «Sin estimación por título».
+- Si el título exacto no tiene muestra suficiente se usa su campo de estudio, y el dashboard, la
+  ficha y el PDF lo indican.
+
+#### Envío del perfil por correo (SMTP)
+- `mail.service.ts` envía con `nodemailer` un resumen y el PDF completo al correo de la cuenta:
+  automático al terminar el test y a petición con **«Enviar por correo»** en el dashboard.
+- Correo con la imagen de Brújula: mismos colores que el dashboard y el PDF, carreras con su
+  afinidad y barras de intereses; se adapta a móvil.
+- `POST /api/assessments/me/email`: solo envía al correo de la cuenta, con una espera de dos
+  minutos entre envíos (429). Si el correo no está configurado o falla, responde 503.
+- Un fallo de correo nunca impide guardar el test. La fecha queda en `assessments.email_sent_at`.
+- Variables `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` y `MAIL_FROM`. Fuera de la propia
+  máquina se exige conexión cifrada.
+- Tests con un servidor SMTP local: adjunto, rechazo, doble clic y espera entre envíos.
+
 #### Recomendación de carreras según las respuestas (backend)
 - Motor de afinidad en `@brujula/core` (`career-families.ts`, `career-matching.ts`) basado en la
   batería BIOVOC-18 (`docs/HERRAMIENTA_ORIENTACION_VOCACIONAL_15-18_ANOS.docx`): las 7 familias

@@ -24,6 +24,22 @@ export class ConflictError extends Error {
   }
 }
 
+/** Acción repetida demasiado pronto → 429. */
+export class TooManyRequestsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TooManyRequestsError';
+  }
+}
+
+/** El correo no está configurado o el servidor SMTP falló → 503. */
+export class MailUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MailUnavailableError';
+  }
+}
+
 /** No hay un cuestionario activo y válido en la base de datos → 503. */
 export class QuestionnaireUnavailableError extends Error {
   constructor(reason: string) {

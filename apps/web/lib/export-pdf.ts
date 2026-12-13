@@ -57,7 +57,7 @@ export async function createProfilePdf(assessment:Assessment,careers:Career[],fo
   rectangle(p,40,265,515,listEnd-265);
   text(p,'Tus mejores opciones',56,279,13);text(p,'Afinidad',356,282,9,C.muted);text(p,'Desempleo',420,282,9,C.muted);
   careers.forEach((career,i)=>{
-    const {title,occupation}=employmentForCareer(career.slug,career.ciuo);
+    const {title,occupation}=employmentForCareer(career);
     const rate=title??occupation;
     const top=305+i*ROW;text(p,`0${i+1}`,56,top,10,C.lime);
     paragraph(p,career.name,88,top-1,258,font.widthOfTextAtSize(career.name,12)>258?9.5:12,C.fg,11,1);
@@ -65,7 +65,7 @@ export async function createProfilePdf(assessment:Assessment,careers:Career[],fo
     text(p,rate?unemploymentRate(rate):'Sin dato',420,top,10,rate?C.fg:C.muted);
     text(p,`Pág. ${i+2}`,501,top,9,C.muted);if(i<careers.length-1)line(p,56,top+19,538,top+19);
   });
-  text(p,`Desempleo por título o, si no hay, por ocupación · ENEMDU (INEC) · ${ENEMDU_PERIOD}`,56,lastRow+22,8,C.muted);
+  text(p,`Desempleo por título o, si no hay muestra, por campo de estudio · ENEMDU (INEC) · ${ENEMDU_PERIOD}`,56,lastRow+22,8,C.muted);
   const y=(top:number)=>top+dy;
   text(p,'Tu perfil',40,y(433),16);text(p,`RIASEC · ${profile.code}`,455,y(438),10,C.lime);
   rectangle(p,40,y(466),249,236);rectangle(p,302,y(466),253,236);
@@ -89,7 +89,7 @@ export async function createProfilePdf(assessment:Assessment,careers:Career[],fo
   if(profile.hasTopTie)paragraph(p,'Hay empates en tus intereses principales. Orden de desempate: R, I, A, S, E, C.',40,notes+14,515,8,C.muted,11,1);
   careers.forEach((career,i)=>{
     const q=page(i+2),r=career.reference;
-    const {title,occupation,occupationLabel}=employmentForCareer(career.slug,career.ciuo);
+    const {title,occupation,occupationLabel}=employmentForCareer(career);
     text(q,`OPCIÓN ${i+1} DE ${careers.length} · ${career.matchScore} % DE AFINIDAD`,40,105,9,C.lime);
     const long=font.widthOfTextAtSize(career.name,32)>515;
     paragraph(q,career.name,40,long?124:130,515,long?20:32,C.fg,long?23:38,2);
@@ -105,7 +105,7 @@ export async function createProfilePdf(assessment:Assessment,careers:Career[],fo
     if(title){
       text(q,unemploymentRate(title),318,366,27,C.lime);
       paragraph(q,`${title.nombre} · CNTP ${title.codigo}`,318,402,219,9,C.fg,11,2);
-      text(q,`IC del 95 % ${confidenceInterval(title)}`,318,430,9,C.muted);
+      text(q,`IC 95 % ${confidenceInterval(title)} · ${title.nivel}`,318,430,8.5,C.muted);
     }else{
       paragraph(q,TITLE_ESTIMATE_UNAVAILABLE,318,373,219,14,C.fg,18,2);
     }

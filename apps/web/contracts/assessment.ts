@@ -51,8 +51,15 @@ export type SubmitAssessmentResponse = z.infer<typeof SubmitAssessmentResponse>;
 export const MyAssessmentResponse = z.object({ assessment: AssessmentResult.nullable() });
 export type MyAssessmentResponse = z.infer<typeof MyAssessmentResponse>;
 
+// -----------------------------------------------------------------------------
+// POST /api/assessments/me/email — envía el perfil al correo de la cuenta (cuerpo vacío: {})
+// -----------------------------------------------------------------------------
+
+export const EmailMyAssessmentResponse = z.object({ email: z.string() });
+export type EmailMyAssessmentResponse = z.infer<typeof EmailMyAssessmentResponse>;
+
 /** Códigos de error que la interfaz trata de forma especial. */
-export const ASSESSMENT_ERROR_CODES = { alreadyCompleted: 'already_completed' } as const;
+export const ASSESSMENT_ERROR_CODES = { alreadyCompleted: 'already_completed', notCompleted: 'not_completed' } as const;
 
 // -----------------------------------------------------------------------------
 // GET /api/admin/assessments?limit=&offset=

@@ -1,4 +1,8 @@
+import type { CareerRecommendation } from '../contracts';
 import data from '../data/desempleo-enemdu-brujula.json';
+import { careerTitleCodes } from './career-titles';
+
+type CareerEmploymentInput = Pick<CareerRecommendation, 'slug' | 'name' | 'occupation' | 'ciuo'> & { reference: { level: string } };
 
 export interface EmploymentEstimate {
   codigo: string;
@@ -20,6 +24,7 @@ interface CareerEstimate {
 
 const careerEstimates: Partial<Record<string, CareerEstimate>> = data.fichas;
 const occupationEstimates: Partial<Record<string, EmploymentEstimate>> = data.ocupaciones_ciuo;
+const titleEstimates: Partial<Record<string, EmploymentEstimate>> = data.formacion_cntp;
 /** CIUO de cuatro dígitos → grupo ocupacional más amplio con estimación. */
 const occupationContext: Partial<Record<string, string | null>> = data.referencia_ciuo_por_codigo;
 const quarters = data.metadatos.trimestres;
@@ -30,21 +35,30 @@ export const ENEMDU_SOURCE = data.metadatos.referencias[0].url;
 export const TITLE_ESTIMATE_UNAVAILABLE = 'Sin estimación por título';
 
 /**
- * Desempleo de una carrera. La tasa por título solo existe en las fichas
- * calculadas; para el resto se usa la ocupación CIUO de la carrera o, si no
- * hay muestra suficiente, su grupo ocupacional.
+ * Desempleo de una carrera.
+ * - title: la estimación más específica que existe para su título. Muchos títulos no tienen muestra
+ *   suficiente; entonces es la de su campo de estudio (estimate.nivel dice cuál). Usa titleScope().
+ * - occupation: la ocupación CIUO de la carrera o, si no hay muestra, su grupo ocupacional.
  */
-export function employmentForCareer(slug: string, ciuo?: string) {
+export function employmentForCareer({ slug, name, occupation: job, ciuo, reference }: CareerEmploymentInput) {
   const career = careerEstimates[slug];
-  const exactOccupation = career ? career.tasa_ocupacion_exacta : ciuo ? occupationEstimates[ciuo] ?? null : null;
+  const exactOccupation = career ? career.tasa_ocupacion_exacta : occupationEstimates[ciuo] ?? null;
   const context = career
     ? career.contexto_grupo_ocupacional
-    : ciuo && occupationContext[ciuo] ? occupationEstimates[occupationContext[ciuo]] ?? null : null;
+    : occupationContext[ciuo] ? occupationEstimates[occupationContext[ciuo]] ?? null : null;
+  const titleCode = careerTitleCodes({ name, occupation: job, level: reference.level }).find((code) => titleEstimates[code]);
   return {
-    title: career?.tasa_por_titulo ?? null,
+    title: career?.tasa_por_titulo ?? (titleCode ? titleEstimates[titleCode]! : null),
     occupation: exactOccupation ?? context ?? null,
     occupationLabel: exactOccupation ? 'Desempleo en la ocupación' : 'Contexto del grupo ocupacional',
   };
+}
+
+/** Qué mide la tasa por título: el título exacto, su campo de estudio o todo su nivel de formación. */
+export function titleScope(estimate: EmploymentEstimate) {
+  if (estimate.nivel === 'Título exacto') return { exact: true, label: 'desempleo por título' };
+  if (estimate.nivel === 'Nivel de formación') return { exact: false, label: 'desempleo en su nivel de estudios' };
+  return { exact: false, label: 'desempleo en su campo de estudio' };
 }
 
 export function unemploymentRate(estimate: EmploymentEstimate) {

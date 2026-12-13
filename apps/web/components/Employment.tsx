@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import {
   confidenceInterval, employmentForCareer, employmentGroups, ENEMDU_SOURCE,
-  TITLE_ESTIMATE_UNAVAILABLE, unemploymentRate, type EmploymentEstimate, type EmploymentGroup,
+  TITLE_ESTIMATE_UNAVAILABLE, titleScope, unemploymentRate, type EmploymentEstimate, type EmploymentGroup,
 } from '../lib/employment';
+import type { Career } from '../lib/career-service';
 
 const counts = new Intl.NumberFormat('es-EC');
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -20,13 +21,14 @@ function SourceNote() {
   </p>;
 }
 
-export function CareerEmployment({ slug, ciuo }: { slug: string; ciuo?: string }) {
-  const { title, occupation, occupationLabel } = employmentForCareer(slug, ciuo);
+export function CareerEmployment({ career }: { career: Career }) {
+  const { title, occupation, occupationLabel } = employmentForCareer(career);
   return <section className="bdr-panel">
     <h2>Desempleo por título</h2>
     {title ? <>
       <p className="bdr-employment-rate">{unemploymentRate(title)}</p>
       <p className="bdr-employment-name">{title.nombre} · CNTP {title.codigo}</p>
+      {!titleScope(title).exact && <p className="bdr-data-note">No hay muestra suficiente del título exacto: es la tasa de {title.nivel === 'Nivel de formación' ? 'todo su nivel de estudios' : 'su campo de estudio'}.</p>}
       <EstimateDetails estimate={title} />
     </> : <p className="bdr-employment-state">{TITLE_ESTIMATE_UNAVAILABLE}</p>}
     {occupation && <div className="bdr-occupation-context">

@@ -2,6 +2,7 @@ import type { TestAnswers, TestResults } from '@brujula/core';
 import {
   ACADEMIC_STAGES,
   CareerRecommendation,
+  EmailMyAssessmentResponse,
   MyAssessmentResponse,
   RiasecProfile,
   SubmitAssessmentResponse,
@@ -75,5 +76,14 @@ export const assessmentGateway = {
     const value = toAssessment(participant, assessment);
     assessmentStore.save(value);
     return value;
+  },
+  /** Envía el perfil en PDF al correo de la cuenta. Devuelve la dirección usada. */
+  async emailMine(): Promise<string> {
+    const { email } = await readApiResponse(
+      await postJson('/api/assessments/me/email'),
+      EmailMyAssessmentResponse,
+      'No pudimos enviar el correo. Inténtalo de nuevo.',
+    );
+    return email;
   },
 };

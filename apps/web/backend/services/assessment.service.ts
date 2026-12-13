@@ -11,16 +11,21 @@ import {
   getAssessmentRepository,
   IncompleteAnswersError,
   type AssessmentRecord,
+  type UserRecord,
 } from '../../db';
-import { ConflictError, ValidationError } from '../errors/app-errors';
+import { ConflictError, MailUnavailableError, TooManyRequestsError, ValidationError } from '../errors/app-errors';
 import { validateAnswersAgainstInstrument } from '../validators/assessment.validator';
 import { parseInput } from '../validators/parse';
-import { requireCurrentUser } from './auth.service';
+import { requireCurrentUser, toSessionUser } from './auth.service';
 import { describeRecommendedCareers, recommendCareersForProfile } from './career.service';
-import { sendAssessmentResultMail } from './mail.service';
+import { sendAssessmentResultMail, type MailDeliveryResult } from './mail.service';
 import { getActiveInstrument } from './questionnaire.service';
 
 const ALREADY_COMPLETED = 'Ya completaste el test. Cada persona puede hacerlo una sola vez.';
+/** Espera mínima entre dos envíos del perfil a la misma cuenta. */
+const EMAIL_COOLDOWN_MS = 2 * 60_000;
+/** Envíos en curso en este proceso: un doble clic no manda dos correos. */
+const sendingEmail = new Set<string>();
 
 function toResult(record: AssessmentRecord): AssessmentResult {
   if (!record.scores || !record.completedAt) throw new Error(`La evaluación ${record.id} no está completa.`);
@@ -86,9 +91,50 @@ export async function submitAssessment(body: unknown): Promise<AssessmentResult 
     throw error;
   }
 
-  const mail = await sendAssessmentResultMail({ assessment: record });
-  if (mail.sent) await repository.markEmailSent(record.id, new Date().toISOString());
-  return { ...toResult(record), profile, mailSent: mail.sent };
+  const result = toResult(record);
+  const mail = await deliverResult(user, result);
+  return { ...result, profile, mailSent: mail.sent };
+}
+
+/** Envía el perfil y guarda la fecha de envío. Nunca lanza. */
+async function deliverResult(user: UserRecord, result: AssessmentResult): Promise<MailDeliveryResult> {
+  const mail = await sendAssessmentResultMail({ participant: toSessionUser(user), result });
+  if (mail.sent) {
+    try {
+      await getAssessmentRepository().markEmailSent(result.assessmentId, new Date().toISOString());
+    } catch (error) {
+      console.error('No se pudo guardar la fecha de envío del correo:', error);
+    }
+  }
+  return mail;
+}
+
+/**
+ * Reenvía el perfil a petición del participante, SOLO al correo de su cuenta:
+ * aceptar cualquier destinatario permitiría usar Brújula para enviar spam.
+ */
+export async function emailMyAssessment(): Promise<{ email: string }> {
+  const user = await requireCurrentUser();
+  const record = await getAssessmentRepository().findByUserId(user.id);
+  if (!record) throw new ConflictError('Completa el test para recibir tu perfil.', ASSESSMENT_ERROR_CODES.notCompleted);
+  const last = record.emailSentAt ? Date.parse(record.emailSentAt) : 0;
+  if (sendingEmail.has(user.id) || Date.now() - last < EMAIL_COOLDOWN_MS) {
+    throw new TooManyRequestsError('Acabamos de enviarte tu perfil. Revisa también el correo no deseado o espera dos minutos para pedirlo otra vez.');
+  }
+  sendingEmail.add(user.id);
+  try {
+    const mail = await deliverResult(user, toResult(record));
+    if (!mail.sent) {
+      throw new MailUnavailableError(
+        mail.reason === 'not_configured'
+          ? 'El envío por correo aún no está disponible. Puedes descargar tu PDF.'
+          : 'No pudimos enviar el correo. Inténtalo de nuevo en unos minutos o descarga tu PDF.'
+      );
+    }
+    return { email: user.email };
+  } finally {
+    sendingEmail.delete(user.id);
+  }
 }
 
 /** Carreras recomendadas en el test del participante con sesión (vacío si aún no lo hizo). */

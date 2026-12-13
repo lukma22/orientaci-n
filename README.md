@@ -31,7 +31,7 @@ Si necesitas otro puerto: `npm run dev -- --port 3001`. Luego abre http://localh
 8. Tema oscuro fijo: fondo `#0a0c0e`, acento `#d3e750`.
 9. Dashboard con las 5 carreras más afines según las respuestas, barras de intereses, gráfico RIASEC y acciones inferiores uniformes.
 10. Cada carrera tiene su página `/carreras/[slug]`, detalles e ingresos del Excel. Se puede volver al dashboard sin repetir el test; también funciona al recargar la ficha dentro de la misma pestaña.
-11. Ventana de correo con el fondo oscurecido. El envío real queda pendiente del backend.
+11. Envío del perfil en PDF al correo de la cuenta: automático al terminar el test y con «Enviar por correo» en el dashboard (una vez cada dos minutos). Requiere configurar SMTP en `apps/web/.env.local`.
 12. Descarga directa de un PDF A4: una página de perfil y una por cada carrera recomendada (6 páginas con 5 carreras). Es vectorial, lleva el nombre y los puntajes actuales y se genera en el navegador.
 13. Tasas de desempleo de la ENEMDU en el dashboard, las fichas y el PDF. La sección «Explorar tasas de desempleo» del dashboard permite consultar títulos, ocupaciones, actividades económicas, categorías ocupacionales y la serie general.
 
@@ -41,11 +41,11 @@ El perfil RIASEC **sí se calcula** con las respuestas. Cada dimensión agrupa s
 
 **Backend:** las carreras se recomiendan según las respuestas, sobre las 657 carreras del Excel. Cada carrera se clasifica en una de las 7 familias profesionales de la batería BIOVOC-18 (FP-01 Ingeniería y tecnología … FP-07 Educación) y recibe un código Holland a partir de su profesión (`packages/brujula-core/src/career-families.ts`). La afinidad (0–100) combina intereses RIASEC (50 %), atracción por familia (25 %), aptitudes (15 %) y entorno laboral (10 %); con el cuestionario actual RIASEC-36 solo se usan los intereses y el resto queda listo para cuando se apliquen los bloques 2, 3 y 6 del cuadernillo. Se devuelven las 5 carreras más afines, con variedad (una por profesión, máximo 3 por familia) y la ubicación solo desempata. Las asociaciones carrera–profesión–familia son orientativas y conviene que un orientador las revise.
 
-**Frontend:** el dashboard muestra esas 5 mejores opciones con su familia, afinidad y desempleo (por título cuando existe la estimación; si no, por la ocupación CIUO de la carrera). Cada una tiene su ficha en `/carreras/[slug]` y su página en el PDF (perfil + 5 carreras = 6 páginas). Nombre y etapa no modifican el puntaje.
+**Frontend:** el dashboard muestra esas 5 mejores opciones con su familia, afinidad y desempleo (por título; si el título no tiene muestra suficiente, por su campo de estudio, y se indica). Cada una tiene su ficha en `/carreras/[slug]` y su página en el PDF (perfil + 5 carreras = 6 páginas). Nombre y etapa no modifican el puntaje.
 
 La ubicación prioriza las instituciones del catálogo y selecciona una fila de ingresos del cantón o provincia, cuando existe; de lo contrario se usa una referencia de Quito indicando su ubicación real. Los percentiles no se promedian entre filas ni se inventan tasas de empleabilidad. P50 es la mediana y P25–P75 contiene el 50 % central de los ingresos de la fuente. Estos importes son orientativos y la asociación carrera–profesión es provisional según el Excel.
 
-Las tasas de las fichas son estimaciones nacionales con 11 trimestres de la ENEMDU del INEC, de enero de 2023 a septiembre de 2025. La tasa por título usa la población activa que declaró ese título, con sus factores de expansión. El indicador por ocupación o actividad usa el trabajo principal de los ocupados y el último trabajo de los desempleados con experiencia. Los grupos ocupacionales más amplios se presentan como contexto. Las revisiones CIIU 4.0 y 4.1 conservan sus períodos respectivos.
+Las tasas de las fichas son estimaciones nacionales con 11 trimestres de la ENEMDU del INEC, de enero de 2023 a septiembre de 2025. La tasa por título usa la población activa que declaró ese título, con sus factores de expansión. El indicador por ocupación o actividad usa el trabajo principal de los ocupados y el último trabajo de los desempleados con experiencia. Cada carrera se enlaza con el clasificador de títulos CNTP en `apps/web/lib/career-titles.ts` (asociación orientativa) y muestra la estimación más específica disponible: título exacto, campo detallado, campo específico, campo amplio o nivel de formación. Los grupos ocupacionales más amplios se presentan como contexto. Las revisiones CIIU 4.0 y 4.1 conservan sus períodos respectivos.
 
 ## Arquitectura en capas (Frontend, Backend y DB)
 
@@ -122,7 +122,7 @@ Esta versión no hace llamadas a un backend de negocio. El perfil completado y e
 
 Los contratos `AssessmentGateway` y `CareerGateway` separan la pantalla de sus fuentes de datos. Se podrán implementar adaptadores HTTP para guardar registros/respuestas, recibir los resultados calculados y consultar carreras sin reescribir los controles. El servidor deberá volver a validar y recalcular; los cálculos del navegador no deben ser la autoridad al guardar. No se incluyen claves de servidor en el frontend.
 
-El envío de correo y el guardado de opiniones no están conectados: el correo se muestra como próximo; la opinión solo confirma la interacción de la prueba local.
+El envío de correo usa SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` y `MAIL_FROM`; ver `apps/web/.env.example`). Sin esos datos el test se guarda igual y la ventana de correo avisa de que el envío no está disponible. El guardado de opiniones aún no está conectado en la interfaz.
 
 ## Verificación técnica
 
