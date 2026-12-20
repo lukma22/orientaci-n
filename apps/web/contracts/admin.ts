@@ -230,3 +230,49 @@ export const UpdateCareerProfileRequest = z.object({ profile: CareerProfile.null
 export type UpdateCareerProfileRequest = z.infer<typeof UpdateCareerProfileRequest>;
 
 export const AdminOk = z.object({ ok: z.literal(true) });
+
+// -----------------------------------------------------------------------------
+// Roles: GET /api/admin/accounts y PATCH /api/admin/accounts/[id]/role
+// -----------------------------------------------------------------------------
+
+export const ROLES = ['user', 'admin'] as const;
+export const Role = z.enum(ROLES, { error: 'Rol inválido.' });
+export type Role = z.infer<typeof Role>;
+
+export const AdminAccountsQuery = z.object({
+  q: blank(z.string().trim().max(120)),
+  role: blank(Role),
+  page: Page,
+});
+
+export const AdminAccount = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: Role,
+  registeredAt: z.string(),
+  /** Tiene etapa y consentimiento: puede volver a ser participante. */
+  hasParticipantData: z.boolean(),
+  /** Es la cuenta de quien consulta (no puede cambiar su propio rol). */
+  isSelf: z.boolean(),
+});
+export type AdminAccount = z.infer<typeof AdminAccount>;
+
+export const AdminAccountsResponse = z.object({
+  total: Count,
+  page: z.number().int(),
+  admins: Count,
+  items: z.array(AdminAccount),
+  recent: z.array(z.object({
+    userName: z.string(),
+    userEmail: z.string(),
+    byName: z.string().nullable(),
+    fromRole: Role,
+    toRole: Role,
+    changedAt: z.string(),
+  })),
+});
+export type AdminAccountsResponse = z.infer<typeof AdminAccountsResponse>;
+
+export const UpdateRoleRequest = z.object({ role: Role });
+export type UpdateRoleRequest = z.infer<typeof UpdateRoleRequest>;

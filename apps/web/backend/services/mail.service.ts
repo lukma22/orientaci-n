@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import nodemailer from 'nodemailer';
 import { RIASEC_LABELS } from '@brujula/core';
@@ -9,6 +9,21 @@ import { getEnvConfig, isMailConfigured } from '../config/env';
 export interface ResultMailInput {
   participant: SessionUser;
   result: AssessmentResult;
+}
+
+/**
+ * Fuente del PDF. El proceso puede arrancar en apps/web (`npm start`) o en la raíz
+ * del repo (`next start apps/web`, como en Railway): se prueban las dos rutas.
+ */
+export async function readPdfFont(): Promise<Buffer> {
+  const candidates = [
+    path.join(process.cwd(), 'public', 'fonts', 'figtree.ttf'),
+    path.join(process.cwd(), 'apps', 'web', 'public', 'fonts', 'figtree.ttf'),
+  ];
+  for (const file of candidates) {
+    if (await access(file).then(() => true, () => false)) return readFile(file);
+  }
+  throw new Error(`No se encontró la fuente del PDF (figtree.ttf) desde ${process.cwd()}.`);
 }
 
 export type MailDeliveryResult = { sent: true } | { sent: false; reason: 'not_configured' | 'failed' };
@@ -122,8 +137,7 @@ export async function sendAssessmentResultMail(input: ResultMailInput): Promise<
   const env = getEnvConfig();
   const host = env.smtpHost!;
   try {
-    // El proceso de Next se ejecuta en apps/web (ver outputFileTracingIncludes en next.config.mjs).
-    const font = await readFile(path.join(process.cwd(), 'public', 'fonts', 'figtree.ttf'));
+    const font = await readPdfFont();
     const pdf = await createProfilePdf({ ...input.result, participant: input.participant }, input.result.careers, new Uint8Array(font));
     const secure = env.smtpPort === 465;
     const transport = nodemailer.createTransport({
@@ -149,7 +163,7 @@ export async function sendAssessmentResultMail(input: ResultMailInput): Promise<
   } catch (error) {
     // Sin el objeto completo: puede incluir la dirección del participante.
     const { code, responseCode } = error as { code?: string; responseCode?: number };
-    console.error('Correo de resultados no enviado:', code ?? (error as Error).name, responseCode ?? '');
+    console.error('Correo de resultados no enviado:', code ?? (error as Error).name, responseCode ?? '', code ? '' : (error as Error).message);
     return { sent: false, reason: 'failed' };
   }
 }

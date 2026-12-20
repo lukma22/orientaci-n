@@ -38,3 +38,10 @@ describe('session token (JWT HS256)', () => {
     expect(() => createSessionToken({ userId: 'u1', remember: false }, 'corto')).toThrow();
   });
 });
+
+describe('el rol no viaja en el JWT', () => {
+  it('las claims solo identifican la sesión: el rol se lee de la base en cada petición', () => {
+    const { claims } = createSessionToken({ userId: 'u1', remember: false }, SECRET, NOW);
+    expect(Object.keys(claims).sort()).toEqual(['aud', 'exp', 'iat', 'iss', 'rem', 'sid', 'sub']);
+  });
+});

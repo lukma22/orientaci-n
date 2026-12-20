@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import {
   AdminOk,
   EmailMyAssessmentResponse,
+  type Role,
   type UpdateCareerProfileRequest,
   type UpdateQuestionRequest,
 } from '../contracts';
@@ -60,6 +61,7 @@ export const adminGateway = {
   updateQuestion: (id: string, body: UpdateQuestionRequest) => patch(`catalog/questions/${id}`, body),
   updateOption: (value: number, label: string) => patch(`catalog/options/${value}`, { label }),
   updateCareerProfile: (id: string, body: UpdateCareerProfileRequest) => patch(`catalog/careers/${id}`, body),
+  setRole: (accountId: string, role: Role) => patch(`accounts/${accountId}/role`, { role }),
 };
 
 // -----------------------------------------------------------------------------

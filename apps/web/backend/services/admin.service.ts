@@ -1,5 +1,8 @@
 import {
   ADMIN_PAGE_SIZE,
+  AdminAccountsQuery,
+  UpdateRoleRequest,
+  type AdminAccountsResponse,
   AdminExportQuery,
   AdminPageQuery,
   AdminParticipantsQuery,
@@ -18,9 +21,10 @@ import {
   type AdminQuestionStats,
   type AdminRiasecStats,
 } from '../../contracts';
-import { getAssessmentRepository, getUserRepository } from '../../db';
+import { getAssessmentRepository, getUserRepository, type AdminRecord } from '../../db';
+import { SupabaseRestError } from '../../db/client/supabase-rest';
 import { adminRepository, type ParticipantRow } from '../../db/repositories/admin.repository';
-import { NotFoundError, ValidationError } from '../errors/app-errors';
+import { ConflictError, ForbiddenRequestError, NotFoundError, ValidationError } from '../errors/app-errors';
 import { parseInput } from '../validators/parse';
 import { toCsv, toXlsx, type Cell, type Table } from './admin-export';
 import { describeAssessment, sendAssessmentTo } from './assessment.service';
@@ -239,6 +243,68 @@ export async function updateCareerProfile(id: string, body: unknown): Promise<{ 
   const { profile } = parseInput(UpdateCareerProfileRequest, body);
   if (!UUID.test(id) || !(await adminRepository.updateCareerProfile(id, profile))) {
     throw new NotFoundError('No encontramos esta carrera.');
+  }
+  return { ok: true };
+}
+
+// -----------------------------------------------------------------------------
+// Roles
+// -----------------------------------------------------------------------------
+
+export async function listAccounts(query: unknown, admin: AdminRecord): Promise<AdminAccountsResponse> {
+  const { page, q, role } = parseInput(AdminAccountsQuery, query);
+  const result = await adminRepository.accounts(q ?? '', role ?? '', ADMIN_PAGE_SIZE, (page - 1) * ADMIN_PAGE_SIZE);
+  return {
+    total: result.total,
+    page,
+    admins: result.admins,
+    items: result.items.map((a) => ({
+      id: a.id,
+      name: a.full_name,
+      email: a.email,
+      role: a.role,
+      registeredAt: a.created_at,
+      hasParticipantData: a.has_participant_data,
+      isSelf: a.id === admin.id,
+    })),
+    recent: result.recent.map((c) => ({
+      userName: c.user_name,
+      userEmail: c.user_email,
+      byName: c.by_name,
+      fromRole: c.from_role,
+      toRole: c.to_role,
+      changedAt: c.changed_at,
+    })),
+  };
+}
+
+/** Motivos con los que admin_set_role rechaza un cambio (ver 0006_admin_roles.sql). */
+const ROLE_ERRORS: Record<string, () => Error> = {
+  not_admin: () => new ForbiddenRequestError('Esta sección es solo para administradores.', 403),
+  self_change: () => new ConflictError('No puedes cambiar tu propio rol. Pídeselo a otro administrador.', 'self_change'),
+  user_not_found: () => new NotFoundError('No encontramos esta cuenta.'),
+  no_participant_data: () => new ConflictError(
+    'Esta cuenta se creó solo como administradora y no tiene datos de participante: no puede pasar a participante.',
+    'no_participant_data',
+  ),
+  last_admin: () => new ConflictError('Debe quedar al menos un administrador.', 'last_admin'),
+};
+
+/**
+ * Da o quita el rol de administrador. Las reglas (quien cambia es admin, no a sí
+ * mismo, nunca cero administradores) se comprueban en la base, en la misma
+ * transacción que el cambio. El rol se lee de la base en cada petición, así que
+ * el cambio vale desde la siguiente petición de esa cuenta, sin cerrar su sesión.
+ */
+export async function changeRole(id: string, body: unknown, admin: AdminRecord): Promise<{ ok: true }> {
+  const { role } = parseInput(UpdateRoleRequest, body);
+  if (!UUID.test(id)) throw new NotFoundError('No encontramos esta cuenta.');
+  if (id === admin.id) throw ROLE_ERRORS.self_change();
+  try {
+    await adminRepository.setRole(admin.id, id, role);
+  } catch (error) {
+    const reason = error instanceof SupabaseRestError ? ROLE_ERRORS[error.message] : undefined;
+    throw reason ? reason() : error;
   }
   return { ok: true };
 }

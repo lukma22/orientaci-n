@@ -69,7 +69,7 @@ export function Pager({ page, last, onChange }: { page: number; last?: number; o
 }
 
 /** Campo que espera a que se deje de escribir antes de buscar. */
-function DebouncedInput({ label, value, onChange, clean = (v) => v, short, ...input }: {
+export function DebouncedInput({ label, value, onChange, clean = (v) => v, short, ...input }: {
   label: string; value: string; onChange: (value: string) => void; clean?: (value: string) => string; short?: boolean; maxLength: number; placeholder?: string;
 }) {
   const [text, setText] = useState(value);

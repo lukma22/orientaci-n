@@ -12,6 +12,7 @@ const SECTIONS = [
   ['/admin/participantes', 'Participantes'],
   ['/admin/opiniones', 'Opiniones'],
   ['/admin/catalogo', 'Catálogo'],
+  ['/admin/roles', 'Roles'],
 ] as const;
 
 /**

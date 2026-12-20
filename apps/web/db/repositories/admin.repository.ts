@@ -89,6 +89,24 @@ export interface CareerRow {
   profile_c: number | null;
 }
 
+export interface AccountRow {
+  id: string;
+  full_name: string;
+  email: string;
+  role: 'user' | 'admin';
+  created_at: string;
+  has_participant_data: boolean;
+}
+
+export interface RoleChangeRow {
+  user_name: string;
+  user_email: string;
+  by_name: string | null;
+  from_role: 'user' | 'admin';
+  to_role: 'user' | 'admin';
+  changed_at: string;
+}
+
 const eq = (value: string | number) => `eq.${encodeURIComponent(value)}`;
 
 export const adminRepository = {
@@ -135,6 +153,16 @@ export const adminRepository = {
     });
     return rows.length > 0;
   },
+
+  accounts: (q: string, role: string, limit: number, offset: number) =>
+    supabaseRpc<{ total: number; admins: number; items: AccountRow[]; recent: RoleChangeRow[] }>('admin_list_accounts', {
+      p_q: q, p_role: role, p_limit: limit, p_offset: offset,
+    }),
+  /** Cambia el rol en una transacción (0006_admin_roles.sql). Lanza SupabaseRestError con el motivo. */
+  setRole: (actorId: string, userId: string, role: 'user' | 'admin') =>
+    supabaseRpc<{ changed: boolean; role: 'user' | 'admin' }>('admin_set_role', {
+      p_actor_id: actorId, p_user_id: userId, p_role: role,
+    }),
 
   careers: () =>
     supabaseRest<CareerRow[]>(

@@ -141,3 +141,19 @@ describe('emailMyAssessment', () => {
     expect(db.markEmailSent).not.toHaveBeenCalled();
   });
 });
+
+describe('fuente del PDF', () => {
+  it('se encuentra tanto desde la raíz del repo (Railway) como desde apps/web (npm start)', async () => {
+    const { readPdfFont } = await import('./mail.service');
+    const before = process.cwd();
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
+    try {
+      for (const dir of [root, fileURLToPath(new URL('../../', import.meta.url))]) {
+        process.chdir(dir);
+        expect((await readPdfFont()).length).toBeGreaterThan(1000);
+      }
+    } finally {
+      process.chdir(before);
+    }
+  });
+});
