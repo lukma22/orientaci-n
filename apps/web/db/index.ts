@@ -8,6 +8,7 @@ import { SupabaseUserRepository, type UserRepository } from './repositories/user
 
 export type {
   AcademicStage,
+  AdminRecord,
   AnswerOptionRecord,
   AssessmentRecord,
   CreateCompletedAssessmentInput,

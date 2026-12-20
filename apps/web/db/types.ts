@@ -38,6 +38,7 @@ export interface InstrumentRecord {
 // -----------------------------------------------------------------------------
 
 export interface UserRecord {
+  role: 'user';
   id: string;
   authUserId: string;
   email: string;
@@ -48,6 +49,14 @@ export interface UserRecord {
   consentAt: string;
   consentVersion: string;
   createdAt: string;
+}
+
+/** Cuenta administradora: no es participante, no tiene etapa, consentimiento ni test. */
+export interface AdminRecord {
+  role: 'admin';
+  id: string;
+  email: string;
+  fullName: string;
 }
 
 export interface CreateUserInput {
@@ -68,7 +77,8 @@ export interface CreateUserInput {
 export interface CreateCompletedAssessmentInput {
   userId: string;
   instrumentId: string;
-  answers: { questionId: string; value: number }[];
+  /** firstMs/lastMs: milisegundos antes del envío en que se respondió y se cambió por última vez. */
+  answers: { questionId: string; value: number; firstMs?: number; lastMs?: number }[];
   scores: RiasecScores;
   riasecCode: string;
   hasTopTie: boolean;

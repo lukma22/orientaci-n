@@ -4,11 +4,14 @@ import { AssessmentAlreadyExistsError, IncompleteAnswersError } from '../errors'
 import type { AssessmentRecord, CreateCompletedAssessmentInput } from '../types';
 
 export interface AssessmentRepository {
-  /** El único test del participante, o null si aún no lo hizo. */
+  /** El test completado del participante, o null si aún no lo terminó. */
   findByUserId(userId: string): Promise<AssessmentRecord | null>;
   /** Guarda evaluación + respuestas + recomendaciones en una transacción. */
   createCompleted(input: CreateCompletedAssessmentInput): Promise<AssessmentRecord>;
+  /** Registra que el participante abrió el test (no afecta a uno ya completado). */
+  start(userId: string, instrumentId: string): Promise<void>;
   markEmailSent(id: string, sentAt: string): Promise<void>;
+  markEmailFailed(id: string, reason: 'not_configured' | 'failed'): Promise<void>;
   listAll(limit: number, offset: number): Promise<AssessmentRecord[]>;
 }
 
@@ -74,7 +77,7 @@ function mapRow(row: AssessmentRow): AssessmentRecord {
 export class SupabaseAssessmentRepository implements AssessmentRepository {
   async findByUserId(userId: string): Promise<AssessmentRecord | null> {
     const rows = await supabaseRest<AssessmentRow[]>(
-      `assessments?user_id=eq.${encodeURIComponent(userId)}&select=${ASSESSMENT_SELECT}&limit=1`
+      `assessments?user_id=eq.${encodeURIComponent(userId)}&status=eq.completed&select=${ASSESSMENT_SELECT}&limit=1`
     );
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -85,7 +88,9 @@ export class SupabaseAssessmentRepository implements AssessmentRepository {
         payload: {
           user_id: input.userId,
           instrument_id: input.instrumentId,
-          answers: input.answers.map((a) => ({ question_id: a.questionId, value: a.value })),
+          answers: input.answers.map((a) => ({
+            question_id: a.questionId, value: a.value, first_ms: a.firstMs, last_ms: a.lastMs,
+          })),
           scores: input.scores,
           riasec_code: input.riasecCode,
           has_top_tie: input.hasTopTie,
@@ -107,8 +112,19 @@ export class SupabaseAssessmentRepository implements AssessmentRepository {
   async markEmailSent(id: string, sentAt: string): Promise<void> {
     await supabaseRest<void>(`assessments?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: { email_sent_at: sentAt },
+      body: { email_sent_at: sentAt, email_error: null },
     });
+  }
+
+  async markEmailFailed(id: string, reason: 'not_configured' | 'failed'): Promise<void> {
+    await supabaseRest<void>(`assessments?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { email_error: reason },
+    });
+  }
+
+  async start(userId: string, instrumentId: string): Promise<void> {
+    await supabaseRpc<void>('start_assessment', { p_user_id: userId, p_instrument_id: instrumentId });
   }
 
   async listAll(limit: number, offset: number): Promise<AssessmentRecord[]> {

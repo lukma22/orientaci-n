@@ -3,6 +3,107 @@
 Todos los cambios relevantes de Brújula se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 2026-12-13
+
+**Autor:** JoseMiguelSanmartin1999
+**Fecha:** 13 de diciembre de 2026
+
+Panel de administración con rol propio, envío del perfil por correo con la imagen de Brújula y
+tasa de desempleo por título o campo de estudio en todas las carreras.
+
+### Añadido
+
+#### Rol administrador y panel (`/admin`)
+- Columna `users.role`: quien se registra es siempre `user`. Un `admin` solo se crea con
+  `scripts/create-admin.mjs`; al iniciar sesión entra directo al panel.
+- **Barra de navegación** con seis secciones, adaptada a móvil:
+  - **Resumen general:** usuarios, evaluaciones por estado, tasa de finalización, duración del test,
+    registros por día o semana y correos enviados, fallidos o pendientes, con reenvío.
+  - **Perfil vocacional:** códigos RIASEC más comunes, promedio y distribución por dimensión y
+    empates, con filtros combinables de etapa, provincia y cantón.
+  - **Análisis de preguntas:** distribución de respuestas, correcciones y aviso de las preguntas en
+    las que casi todos contestan igual.
+  - **Participantes:** tabla con búsqueda y filtros, ficha de cada uno y exportación a Excel o CSV.
+  - **Opiniones:** lo que se envía desde «Dejar mi opinión».
+  - **Catálogo:** edición de preguntas (con historial), opciones y perfiles RIASEC de las carreras.
+- **Exportación** operativa (con nombre y correo) o anonimizada (ID, etapa, ubicación, mes, 36
+  respuestas y puntajes).
+- `POST /api/assessments/start` registra el inicio del test, y el envío incluye cuándo se respondió y
+  se corrigió cada pregunta. Antes no se guardaba: la duración y las correcciones salían en cero.
+- Migración `0005_admin_panel.sql`: rol, estado del correo (`assessments.email_error`), vista
+  `admin_participants` y funciones `admin_*`.
+
+#### Envío del perfil por correo (SMTP)
+- El participante recibe un resumen y su **PDF completo adjunto** al terminar el test. También
+  puede pedirlo con **«Enviar por correo»** en el dashboard.
+- **Diseño del correo:** mismos colores que el dashboard y el PDF, las 5 carreras con su familia y
+  afinidad, y barras de los seis intereses. Se adapta a móvil, no usa imágenes e incluye versión
+  en texto.
+- `POST /api/assessments/me/email`: reenvía el perfil. Respuestas de error: 401 sin sesión, 409
+  (`not_completed`) sin test, 429 si se repite antes de dos minutos y 503 si el correo no está
+  configurado o falla.
+- `backend/services/mail.service.ts`: genera el PDF en el servidor y lo envía con `nodemailer`
+  (dependencia nueva, 10.6.6). La fecha de envío queda en `assessments.email_sent_at`.
+- Contrato `EmailMyAssessmentResponse` y errores `TooManyRequestsError` y `MailUnavailableError`.
+
+#### Desempleo por título en todas las carreras
+- `lib/career-titles.ts` enlaza las **657 carreras** con el clasificador de títulos CNTP del INEC.
+- Cada carrera muestra la estimación más específica que existe: título exacto (164 carreras),
+  campo de estudio (485) o nivel de formación (8).
+- El dashboard y la ficha avisan cuando la tasa no es la del título exacto; el PDF indica el
+  alcance del dato (p. ej. «Campo específico»).
+
+### Cambiado
+- La ventana «Enviar por correo» ya no pide una dirección: muestra el correo de la cuenta y envía
+  solo a ese.
+- `employmentForCareer()` recibe la carrera completa en lugar de `slug` y `ciuo`.
+- `next.config.mjs` incluye la fuente del PDF en las rutas de `/api/assessments`.
+- Las pruebas de navegador se ejecutan sin SMTP para no enviar correos a las cuentas de prueba.
+- Vitest incluye los tests de `apps/web/lib`. README y `.env.example` actualizados.
+
+### Corregido
+- **«Dejar mi opinión» no guardaba nada:** ahora se envía al servidor, asociada al test de la cuenta.
+- **«Desempleo por título» salía vacío** en casi todas las carreras: solo Derecho y Comunicación
+  estaban enlazadas a una tasa, aunque el archivo de la ENEMDU ya traía 170 estimaciones.
+- Un fallo del correo no impide guardar el test ni ver los resultados.
+
+### Seguridad
+- Cada ruta del panel exige el rol `admin`, leído de la base en cada petición (401 sin sesión, 403
+  para un participante). Un test comprueba que ninguna ruta nueva quede sin proteger.
+- `POST /api/feedback` requiere sesión.
+- Los textos que parecen fórmulas se neutralizan en el CSV.
+- El servidor no acepta otro destinatario que el correo de la cuenta, para que Brújula no sirva
+  para enviar spam.
+- Conexión cifrada obligatoria con el servidor SMTP, salvo en la propia máquina.
+- El nombre del participante se escapa en el HTML, y los registros de error no incluyen su correo.
+
+### Configuración necesaria
+- Aplicar la migración 0005 (`node scripts/db-migrate.mjs`) antes de publicar esta versión.
+- Variables `SMTP_HOST`, `SMTP_PORT` (587 o 465), `SMTP_USER`, `SMTP_PASS` y `MAIL_FROM`, en
+  `apps/web/.env.local` y en el hosting. Sin ellas la app funciona, pero no envía correos.
+
+### Verificación
+- Typecheck, 691 tests unitarios y build de producción correctos.
+- Panel recorrido en Chrome (escritorio y móvil) con PostgreSQL local, las migraciones reales y 160
+  participantes ficticios: permisos, filtros, reenvíos, exportaciones y ediciones.
+- Tests nuevos del correo (PDF adjunto, rechazo del servidor, doble clic y espera entre envíos) y
+  del desempleo (ninguna carrera del catálogo se queda sin tasa).
+- Build de producción probado en Chrome con base de datos y SMTP simulados: envío del correo en
+  escritorio y móvil; dashboard, ficha y PDF con las nuevas tasas.
+- Envío real de prueba aceptado por el servidor SMTP configurado.
+
+### Pendiente
+- Revisar el correo en Gmail y Outlook, también en modo oscuro.
+- Que un orientador revise los enlaces entre carrera y título (p. ej. Ciencia de Datos, Psicología
+  Educativa y Biotecnología).
+- El registro no confirma el correo: si se escribe mal, los resultados llegan a otra persona.
+- Los perfiles RIASEC de las carreras se editan, pero el motor de recomendaciones aún no los usa.
+- Reordenar o desactivar preguntas desde el panel: hoy se edita el texto y la dimensión.
+- Ejecutar las pruebas de navegador (`npm run test:e2e`) con estos cambios.
+- Revisión legal del texto de consentimiento.
+
+---
+
 ## [Sin publicar] — 2026-12-10
 
 **Autor:** JoseMiguelSanmartin1999
@@ -12,24 +113,6 @@ Cuentas de usuario con Supabase Auth (registro e inicio de sesión), preguntas y
 respuestas servidas solo desde la base de datos y backend sin modo en memoria.
 
 ### Añadido
-
-#### Desempleo por título en todas las carreras
-- `lib/career-titles.ts` enlaza las 657 carreras con el clasificador de títulos CNTP. Antes solo
-  Derecho y Comunicación mostraban la tasa por título; el resto salía «Sin estimación por título».
-- Si el título exacto no tiene muestra suficiente se usa su campo de estudio, y el dashboard, la
-  ficha y el PDF lo indican.
-
-#### Envío del perfil por correo (SMTP)
-- `mail.service.ts` envía con `nodemailer` un resumen y el PDF completo al correo de la cuenta:
-  automático al terminar el test y a petición con **«Enviar por correo»** en el dashboard.
-- Correo con la imagen de Brújula: mismos colores que el dashboard y el PDF, carreras con su
-  afinidad y barras de intereses; se adapta a móvil.
-- `POST /api/assessments/me/email`: solo envía al correo de la cuenta, con una espera de dos
-  minutos entre envíos (429). Si el correo no está configurado o falla, responde 503.
-- Un fallo de correo nunca impide guardar el test. La fecha queda en `assessments.email_sent_at`.
-- Variables `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` y `MAIL_FROM`. Fuera de la propia
-  máquina se exige conexión cifrada.
-- Tests con un servidor SMTP local: adjunto, rechazo, doble clic y espera entre envíos.
 
 #### Recomendación de carreras según las respuestas (backend)
 - Motor de afinidad en `@brujula/core` (`career-families.ts`, `career-matching.ts`) basado en la

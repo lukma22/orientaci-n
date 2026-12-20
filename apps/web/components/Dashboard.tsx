@@ -1,5 +1,5 @@
 'use client';
-import { useEffect,useRef,useState,type ReactNode } from 'react';
+import { useEffect,useRef,useState,type FormEvent,type ReactNode } from 'react';
 import Link from 'next/link';
 import { RIASEC_LABELS } from '@brujula/core';
 import { assessmentGateway,AssessmentRequestError,type Assessment } from '../lib/assessment';
@@ -33,6 +33,26 @@ function EmailModal({email,onClose}: {email:string;onClose:()=>void}) {
       {error&&<p className="pdf-error" role="alert">{error}</p>}
       <div className="bdr-dialog-actions"><button className="bdr-action bdr-action-primary" onClick={send} disabled={status==='sending'}>{status==='sending'?'Enviando…':'Enviar mi perfil'}</button></div>
     </>}
+  </Modal>;
+}
+function FeedbackModal({onClose}: {onClose:()=>void}) {
+  const [message,setMessage]=useState('');
+  const [status,setStatus]=useState<'idle'|'sending'|'sent'>('idle');
+  const [error,setError]=useState('');
+  async function send(e:FormEvent) {
+    e.preventDefault();
+    if(status==='sending')return;
+    setStatus('sending');setError('');
+    try {await assessmentGateway.sendFeedback(message);setStatus('sent');}
+    catch(err) {setError(err instanceof AssessmentRequestError?err.message:'No pudimos guardar tu opinión. Revisa tu conexión e inténtalo de nuevo.');setStatus('idle');}
+  }
+  return <Modal title="Te escuchamos." onClose={onClose}>
+    {status==='sent'?<p role="status">Gracias por ayudarnos a encontrar el rumbo. Recibimos tu opinión.</p>:<form onSubmit={send}>
+      <label htmlFor="feedback">¿Qué mejorarías?</label><textarea id="feedback" required maxLength={1200} rows={4} value={message} onChange={e=>setMessage(e.target.value)}/>
+      <p className="bdr-form-note">El equipo de Brújula verá tu opinión junto con tu nombre y tu perfil.</p>
+      {error&&<p className="pdf-error" role="alert">{error}</p>}
+      <button className="bdr-action bdr-action-primary" disabled={status==='sending'||!message.trim()}>{status==='sending'?'Enviando…':'Enviar mi opinión'}</button>
+    </form>}
   </Modal>;
 }
 /** Tasa que se muestra en la lista: por título o campo de estudio; si no, por ocupación. */
@@ -74,7 +94,6 @@ export default function Dashboard({assessment,onRestart,selectedCareer}: {assess
   const [modal,setModal]=useState<'email'|'repeat'|'feedback'|null>(null);
   const [downloading,setDownloading]=useState(false);
   const [error,setError]=useState('');
-  const [feedbackSent,setFeedbackSent]=useState(false);
   const profile=assessment.profile;
   const career=careers.find(c=>c.slug===selectedCareer);
   async function download() {
@@ -117,10 +136,10 @@ export default function Dashboard({assessment,onRestart,selectedCareer}: {assess
       <div className="bdr-actions"><button className="bdr-action" onClick={()=>setModal('repeat')}><Icon name="repeat"/>Cerrar sesión</button><button className="bdr-action bdr-action-primary" onClick={download} disabled={downloading}><Icon name="download"/>{downloading?'Preparando PDF…':'Descargar PDF'}</button><button className="bdr-action" onClick={()=>setModal('email')}><Icon name="mail"/>Enviar por correo</button></div>
       {error&&<p className="pdf-error" role="alert">{error}</p>}
     </section>}
-    <section className="bdr-feedback"><div><h2>Ayúdanos a mejorar</h2><p>Tu experiencia nos ayuda a construir una mejor Brújula.</p></div><button className="bdr-text-button" onClick={()=>{setFeedbackSent(false);setModal('feedback');}}>Dejar mi opinión <Icon name="arrow"/></button></section>
+    <section className="bdr-feedback"><div><h2>Ayúdanos a mejorar</h2><p>Tu experiencia nos ayuda a construir una mejor Brújula.</p></div><button className="bdr-text-button" onClick={()=>setModal('feedback')}>Dejar mi opinión <Icon name="arrow"/></button></section>
     </div>
     {modal==='email'&&<EmailModal email={assessment.participant.email} onClose={()=>setModal(null)}/>}
     {modal==='repeat'&&<Modal title="¿Cerrar sesión?" onClose={()=>setModal(null)}><p>Tu perfil queda guardado en tu cuenta. Podrás volver a verlo cuando inicies sesión de nuevo.</p><div className="bdr-dialog-actions"><button className="bdr-action" onClick={()=>setModal(null)}>Seguir aquí</button><button className="bdr-action bdr-action-primary" onClick={()=>{setModal(null);onRestart?.();}}>Sí, cerrar sesión</button></div></Modal>}
-    {modal==='feedback'&&<Modal title="Te escuchamos." onClose={()=>setModal(null)}>{feedbackSent?<p role="status">Gracias por ayudarnos a encontrar el rumbo. Tu opinión queda en esta sesión de prueba.</p>:<form onSubmit={e=>{e.preventDefault();setFeedbackSent(true);}}><label htmlFor="feedback">¿Qué mejorarías?</label><textarea id="feedback" required maxLength={1200} rows={4}/><p className="bdr-form-note">Esta es una prueba local; tu opinión no se envía a un servidor.</p><button className="bdr-action bdr-action-primary">Guardar opinión de prueba</button></form>}</Modal>}
+    {modal==='feedback'&&<FeedbackModal onClose={()=>setModal(null)}/>}
   </div></div>;
 }

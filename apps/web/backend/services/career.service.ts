@@ -1,6 +1,7 @@
 import {
   CAREER_FAMILIES,
   RIASEC_LABELS,
+  careerOccupationProfile,
   careerSlug,
   recommendCareers,
   scoreCareer,
@@ -72,6 +73,14 @@ function careerCatalog() {
   const list = [...byName.values()];
   catalogCache = { list, bySlug: new Map(list.map((c) => [c.slug, c])) };
   return catalogCache;
+}
+
+/** Código Holland con que el motor puntúa cada carrera (slug → «IRC»). */
+export function engineHollandCodes(): Map<string, string> {
+  return new Map(careerCatalog().list.flatMap((c) => {
+    const profile = careerOccupationProfile(c.name, c.occupation);
+    return profile ? [[c.slug, profile.holland] as const] : [];
+  }));
 }
 
 interface Location {

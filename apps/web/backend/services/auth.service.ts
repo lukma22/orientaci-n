@@ -2,11 +2,12 @@ import {
   AUTH_ERROR_CODES,
   LoginRequest,
   RegisterRequest,
+  type AdminUser,
   type RegisterResponse,
   type SessionResponse,
   type SessionUser,
 } from '../../contracts';
-import { getAssessmentRepository, getUserRepository, ProfileAlreadyExistsError, type UserRecord } from '../../db';
+import { getAssessmentRepository, getUserRepository, ProfileAlreadyExistsError, type AdminRecord, type UserRecord } from '../../db';
 import {
   adminCreateUser,
   adminDeleteUser,
@@ -15,7 +16,7 @@ import {
   SupabaseAuthError,
 } from '../../db/client/supabase-auth';
 import { clearSessionCookies, getAccessToken, getAuthUser, setSessionCookies } from '../auth/session';
-import { ConflictError, UnauthorizedError } from '../errors/app-errors';
+import { ConflictError, ForbiddenRequestError, UnauthorizedError } from '../errors/app-errors';
 import { parseInput } from '../validators/parse';
 
 /** Mensaje único cuando un correo ya está registrado. */
@@ -42,11 +43,27 @@ export const toSessionUser = (user: UserRecord): SessionUser => ({
   canton: user.canton,
 });
 
-/** Perfil del participante con sesión, o null. */
-export async function getCurrentUser(): Promise<UserRecord | null> {
+const toAdminUser = (admin: AdminRecord): AdminUser => ({ name: admin.fullName, email: admin.email });
+
+/** Cuenta con sesión (participante o administrador), o null. El rol se lee siempre de la base. */
+async function getCurrentAccount(): Promise<UserRecord | AdminRecord | null> {
   const authUser = await getAuthUser();
   if (!authUser) return null;
   return getUserRepository().findByAuthUserId(authUser.id);
+}
+
+/** Perfil del participante con sesión, o null (un administrador no es participante). */
+export async function getCurrentUser(): Promise<UserRecord | null> {
+  const account = await getCurrentAccount();
+  return account?.role === 'user' ? account : null;
+}
+
+/** Exige una sesión de administrador: 401 sin sesión, 403 si es un participante. */
+export async function requireAdmin(): Promise<AdminRecord> {
+  const account = await getCurrentAccount();
+  if (!account) throw new UnauthorizedError();
+  if (account.role !== 'admin') throw new ForbiddenRequestError('Esta sección es solo para administradores.', 403);
+  return account;
 }
 
 /** Igual que getCurrentUser, pero exige sesión (401 si no la hay). */
@@ -57,10 +74,14 @@ export async function requireCurrentUser(): Promise<UserRecord> {
 }
 
 export async function getSession(): Promise<SessionResponse> {
-  const user = await getCurrentUser();
-  if (!user) return { user: null, hasAssessment: false };
-  const assessment = await getAssessmentRepository().findByUserId(user.id);
-  return { user: toSessionUser(user), hasAssessment: assessment !== null };
+  const account = await getCurrentAccount();
+  return account ? describeSession(account) : { user: null, admin: null, hasAssessment: false };
+}
+
+async function describeSession(account: UserRecord | AdminRecord): Promise<SessionResponse> {
+  if (account.role === 'admin') return { user: null, admin: toAdminUser(account), hasAssessment: false };
+  const assessment = await getAssessmentRepository().findByUserId(account.id);
+  return { user: toSessionUser(account), admin: null, hasAssessment: assessment !== null };
 }
 
 /**
@@ -119,7 +140,7 @@ export async function register(body: unknown): Promise<RegisterResponse> {
 }
 
 export async function login(body: unknown): Promise<SessionResponse> {
-  const { email, password } = parseInput(LoginRequest, body);
+  const { email, password, remember } = parseInput(LoginRequest, body);
   let session: Awaited<ReturnType<typeof signInWithPassword>>;
   try {
     session = await signInWithPassword(email, password);
@@ -135,11 +156,10 @@ export async function login(body: unknown): Promise<SessionResponse> {
     }
     throw error;
   }
-  const user = await getUserRepository().findByAuthUserId(session.user.id);
-  if (!user) throw new UnauthorizedError('Tu cuenta no tiene un perfil de Brújula. Regístrate de nuevo.');
-  await setSessionCookies(session);
-  const assessment = await getAssessmentRepository().findByUserId(user.id);
-  return { user: toSessionUser(user), hasAssessment: assessment !== null };
+  const account = await getUserRepository().findByAuthUserId(session.user.id);
+  if (!account) throw new UnauthorizedError('Tu cuenta no tiene un perfil de Brújula. Regístrate de nuevo.');
+  await setSessionCookies(session, { remember });
+  return describeSession(account);
 }
 
 export async function logout(): Promise<void> {

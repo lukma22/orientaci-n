@@ -1,13 +1,12 @@
 import { z } from 'zod';
 
-/** POST /api/feedback */
+/** POST /api/feedback — requiere sesión; la opinión se asocia al test de la cuenta. */
 export const FeedbackRequest = z.object({
   message: z
     .string({ error: 'La opinión debe tener entre 1 y 1200 caracteres.' })
     .trim()
     .min(1, 'La opinión debe tener entre 1 y 1200 caracteres.')
     .max(1200, 'La opinión debe tener entre 1 y 1200 caracteres.'),
-  assessmentId: z.uuid({ error: 'Evaluación inválida.' }).nullish().transform((v) => v ?? null),
 });
 export type FeedbackRequestInput = z.input<typeof FeedbackRequest>;
 export type FeedbackRequest = z.output<typeof FeedbackRequest>;

@@ -6,6 +6,7 @@ import {
   ConflictError,
   ForbiddenRequestError,
   MailUnavailableError,
+  NotFoundError,
   QuestionnaireUnavailableError,
   TooManyRequestsError,
   UnauthorizedError,
@@ -25,6 +26,7 @@ export function handleApiError(error: unknown, context: string) {
   if (error instanceof ValidationError) return errorResponse(400, error.message);
   if (error instanceof UnauthorizedError) return errorResponse(401, error.message, error.code);
   if (error instanceof ForbiddenRequestError) return errorResponse(error.status, error.message);
+  if (error instanceof NotFoundError) return errorResponse(404, error.message);
   if (error instanceof ConflictError) return errorResponse(409, error.message, error.code);
   if (error instanceof TooManyRequestsError) return errorResponse(429, error.message);
   if (error instanceof MailUnavailableError) return errorResponse(503, error.message);

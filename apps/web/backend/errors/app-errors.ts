@@ -48,7 +48,15 @@ export class QuestionnaireUnavailableError extends Error {
   }
 }
 
-/** Petición rechazada por seguridad (origen o formato) → 403 / 415. */
+/** El registro pedido no existe → 404. */
+export class NotFoundError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+/** Petición rechazada por seguridad (rol, origen o formato) → 403 / 415. */
 export class ForbiddenRequestError extends Error {
   constructor(message: string, readonly status: 403 | 415) {
     super(message);

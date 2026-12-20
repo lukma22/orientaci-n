@@ -3,12 +3,14 @@ import {
   ACADEMIC_STAGES,
   CareerRecommendation,
   EmailMyAssessmentResponse,
+  FeedbackResponse,
   MyAssessmentResponse,
   RiasecProfile,
   SubmitAssessmentResponse,
   type AssessmentResult,
   type SessionUser,
 } from '../contracts';
+import type { AnswerTimings } from './answer-timing';
 import { ApiRequestError, postJson, readApiResponse } from './http';
 
 export { ACADEMIC_STAGES };
@@ -57,10 +59,14 @@ const toAssessment = (participant: Participant, result: AssessmentResult): Asses
 });
 
 export const assessmentGateway = {
+  /** Registra el inicio del test (estadística): si falla, el participante sigue sin enterarse. */
+  async start(): Promise<void> {
+    await postJson('/api/assessments/start').catch(() => undefined);
+  },
   /** Envía las respuestas; el servidor calcula y guarda el perfil. Requiere sesión. */
-  async submit(participant: Participant, answers: TestAnswers): Promise<Assessment> {
+  async submit(participant: Participant, answers: TestAnswers, timings?: AnswerTimings): Promise<Assessment> {
     const data = await readApiResponse(
-      await postJson('/api/assessments', { answers }),
+      await postJson('/api/assessments', { answers, timings }),
       SubmitAssessmentResponse,
       'No se pudo guardar tu test. Inténtalo de nuevo.',
     );
@@ -85,5 +91,13 @@ export const assessmentGateway = {
       'No pudimos enviar el correo. Inténtalo de nuevo.',
     );
     return email;
+  },
+  /** Guarda la opinión del participante, asociada a su test. */
+  async sendFeedback(message: string): Promise<void> {
+    await readApiResponse(
+      await postJson('/api/feedback', { message }),
+      FeedbackResponse,
+      'No pudimos guardar tu opinión. Inténtalo de nuevo.',
+    );
   },
 };

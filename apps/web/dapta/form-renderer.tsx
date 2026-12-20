@@ -147,6 +147,7 @@ export function FormRenderer({
   startAt,
   resume,
   onComplete,
+  onAnswersChange,
   manualAdvance = true,
   brujulaStages = false,
 }: {
@@ -184,6 +185,8 @@ export function FormRenderer({
   resume?: boolean;
   /** Local integration callback: show Brújula multidimensional results. */
   onComplete?: (answers: Answers) => void;
+  /** Brújula: se llama cada vez que cambian las respuestas (memorizar la función). */
+  onAnswersChange?: (answers: Answers) => void;
   /** Keep explicit Continue buttons while using native Dapta choice controls. */
   manualAdvance?: boolean;
   /** Brújula: stage milestones without replacing Dapta inputs or validation. */
@@ -278,6 +281,7 @@ export function FormRenderer({
     typeof startAt === 'number' ? 'steps' : coverScreen ? 'cover' : 'steps',
   );
   const [answers, setAnswers] = useState<Answers>({});
+  useEffect(() => { onAnswersChange?.(answers); }, [answers, onAnswersChange]);
   // Set once the mount effect has read the reload draft: saving before that
   // would overwrite it with the empty answers of the first render.
   const [draftReady, setDraftReady] = useState(false);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CONSENT_VERSION } from '@brujula/core';
+import { AdminUser } from './admin';
 import { AcademicStage, Email } from './common';
 
 const optionalPlace = (field: string) =>
@@ -40,8 +41,11 @@ export type RegisterRequest = z.output<typeof RegisterRequest>;
 export const LoginRequest = z.object({
   email: Email,
   password: z.string({ error: 'Escribe tu contraseña.' }).min(1, 'Escribe tu contraseña.').max(72),
+  /** «Recuérdame»: la sesión dura 30 días en vez de 2. */
+  remember: z.boolean({ error: 'Valor de «Recuérdame» inválido.' }).optional().default(false),
 });
-export type LoginRequest = z.infer<typeof LoginRequest>;
+export type LoginRequestInput = z.input<typeof LoginRequest>;
+export type LoginRequest = z.output<typeof LoginRequest>;
 
 // -----------------------------------------------------------------------------
 // Respuestas
@@ -57,9 +61,13 @@ export const SessionUser = z.object({
 });
 export type SessionUser = z.infer<typeof SessionUser>;
 
-/** GET /api/auth/session y respuesta de login. `user` es null si no hay sesión. */
+/**
+ * GET /api/auth/session y respuesta de login. `user` es el participante y `admin`
+ * la cuenta administradora; sin sesión, los dos son null.
+ */
 export const SessionResponse = z.object({
   user: SessionUser.nullable(),
+  admin: AdminUser.nullable(),
   hasAssessment: z.boolean(),
 });
 export type SessionResponse = z.infer<typeof SessionResponse>;

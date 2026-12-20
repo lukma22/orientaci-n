@@ -55,6 +55,8 @@ describe('RegisterRequest', () => {
 describe('LoginRequest', () => {
   it('normaliza el correo y exige contraseña', () => {
     expect(LoginRequest.parse({ email: 'A@B.EC', password: 'x' }).email).toBe('a@b.ec');
+    expect(LoginRequest.parse({ email: 'a@b.ec', password: 'x' }).remember).toBe(false);
+    expect(LoginRequest.parse({ email: 'a@b.ec', password: 'x', remember: true }).remember).toBe(true);
     expect(message(LoginRequest, { email: 'a@b.ec', password: '' })).toMatch(/contraseña/);
   });
 });
@@ -93,9 +95,9 @@ describe('respuestas del servidor', () => {
     expect(CareerRecommendation.safeParse({ ...career, family: { code: 'FP-09', name: 'x' } }).success).toBe(false);
   });
   it('sesión con y sin usuario', () => {
-    expect(SessionResponse.parse({ user: null, hasAssessment: false }).user).toBeNull();
+    expect(SessionResponse.parse({ user: null, admin: null, hasAssessment: false }).user).toBeNull();
     const user = { name: 'Ana', email: 'a@b.ec', academicStage: 'Bachillerato', province: '', canton: '' };
-    expect(SessionResponse.parse({ user, hasAssessment: true }).user?.name).toBe('Ana');
+    expect(SessionResponse.parse({ user, admin: null, hasAssessment: true }).user?.name).toBe('Ana');
   });
   it('cuestionario', () => {
     expect(QuestionnaireResponse.safeParse({ code: 'riasec36', version: 1, options: [{ value: 1, label: 'Nada' }], questions: [] }).success).toBe(false);
@@ -104,9 +106,8 @@ describe('respuestas del servidor', () => {
 
 describe('otros contratos', () => {
   it('opinión', () => {
-    expect(FeedbackRequest.parse({ message: ' Muy útil ' })).toEqual({ message: 'Muy útil', assessmentId: null });
+    expect(FeedbackRequest.parse({ message: ' Muy útil ' })).toEqual({ message: 'Muy útil' });
     expect(FeedbackRequest.safeParse({ message: 'x'.repeat(1201) }).success).toBe(false);
-    expect(FeedbackRequest.safeParse({ message: 'ok', assessmentId: 'no-uuid' }).success).toBe(false);
   });
   it('paginación admin con límites', () => {
     expect(AdminAssessmentsQuery.parse({})).toEqual({ limit: 100, offset: 0 });

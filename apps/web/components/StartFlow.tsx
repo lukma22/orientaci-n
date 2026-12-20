@@ -145,6 +145,7 @@ export function Login({ header, onLoggedIn, onBack, onGoRegister, notice }: {
 }) {
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
+  const [remember,setRemember] = useState(false);
   const [sending,setSending] = useState(false);
   const [error,setError] = useState('');
 
@@ -153,7 +154,7 @@ export function Login({ header, onLoggedIn, onBack, onGoRegister, notice }: {
     if (sending) return;
     setError(''); setSending(true);
     try {
-      onLoggedIn(await authGateway.login({ email, password }));
+      onLoggedIn(await authGateway.login({ email, password, remember }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
     } finally { setSending(false); }
@@ -169,6 +170,10 @@ export function Login({ header, onLoggedIn, onBack, onGoRegister, notice }: {
       <input id="login-email" name="email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setError('');}}/>
       <label htmlFor="login-password">Contraseña</label>
       <input id="login-password" name="password" type="password" autoComplete="current-password" required maxLength={72} value={password} onChange={e=>{setPassword(e.target.value);setError('');}}/>
+      <label className="consent-field" htmlFor="login-remember">
+        <input id="login-remember" name="remember" type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
+        <span>Recuérdame (mantener la sesión abierta 30 días)</span>
+      </label>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <button className="primary-button" type="submit" disabled={sending}>{sending ? 'Entrando…' : <>Iniciar sesión <Icon name="arrow"/></>}</button>
       <p className="form-switch">¿No tienes cuenta? <button type="button" className="link-button" onClick={onGoRegister}>Regístrate</button></p>

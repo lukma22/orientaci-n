@@ -3,7 +3,7 @@
 import {
   RegisterResponse,
   SessionResponse,
-  type LoginRequest,
+  type LoginRequestInput,
   type RegisterRequestInput,
   type SessionUser,
 } from '../contracts';
@@ -19,7 +19,7 @@ export const authGateway = {
   async register(input: RegisterRequestInput): Promise<RegisterResponse> {
     return readApiResponse(await postJson('/api/auth/register', input), RegisterResponse, 'No se pudo crear tu cuenta.');
   },
-  async login(input: LoginRequest): Promise<SessionResponse> {
+  async login(input: LoginRequestInput): Promise<SessionResponse> {
     return readApiResponse(await postJson('/api/auth/login', input), SessionResponse, 'No se pudo iniciar sesión.');
   },
   async logout(): Promise<void> {

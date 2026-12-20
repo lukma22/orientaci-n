@@ -1,9 +1,12 @@
 import { SupabaseRestError, supabaseRest } from '../client/supabase-rest';
 import { ProfileAlreadyExistsError } from '../errors';
-import type { CreateUserInput, UserRecord } from '../types';
+import type { AdminRecord, CreateUserInput, UserRecord } from '../types';
 
 export interface UserRepository {
-  findByAuthUserId(authUserId: string): Promise<UserRecord | null>;
+  /** Participante o administrador de una cuenta de Supabase Auth (se distinguen por `role`). */
+  findByAuthUserId(authUserId: string): Promise<UserRecord | AdminRecord | null>;
+  /** Participante por su id de perfil. */
+  findParticipantById(id: string): Promise<UserRecord | null>;
   existsByEmail(email: string): Promise<boolean>;
   /** Crea el perfil con el consentimiento sellado con la hora del servidor. */
   create(input: CreateUserInput): Promise<UserRecord>;
@@ -11,6 +14,7 @@ export interface UserRepository {
 
 interface UserRow {
   id: string;
+  role: 'user' | 'admin';
   auth_user_id: string;
   email: string;
   full_name: string;
@@ -23,9 +27,10 @@ interface UserRow {
 }
 
 const USER_SELECT =
-  'id,auth_user_id,email,full_name,academic_stage,province,canton,consent_at,consent_version,created_at';
+  'id,role,auth_user_id,email,full_name,academic_stage,province,canton,consent_at,consent_version,created_at';
 
 const mapRow = (row: UserRow): UserRecord => ({
+  role: 'user',
   id: row.id,
   authUserId: row.auth_user_id,
   email: row.email,
@@ -39,9 +44,18 @@ const mapRow = (row: UserRow): UserRecord => ({
 });
 
 export class SupabaseUserRepository implements UserRepository {
-  async findByAuthUserId(authUserId: string): Promise<UserRecord | null> {
+  async findByAuthUserId(authUserId: string): Promise<UserRecord | AdminRecord | null> {
     const rows = await supabaseRest<UserRow[]>(
       `users?auth_user_id=eq.${encodeURIComponent(authUserId)}&select=${USER_SELECT}&limit=1`
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return row.role === 'admin' ? { role: 'admin', id: row.id, email: row.email, fullName: row.full_name } : mapRow(row);
+  }
+
+  async findParticipantById(id: string): Promise<UserRecord | null> {
+    const rows = await supabaseRest<UserRow[]>(
+      `users?id=eq.${encodeURIComponent(id)}&role=eq.user&select=${USER_SELECT}&limit=1`
     );
     return rows[0] ? mapRow(rows[0]) : null;
   }

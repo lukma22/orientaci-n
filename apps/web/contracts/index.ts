@@ -4,4 +4,5 @@ export * from './questionnaire';
 export * from './assessment';
 export * from './career';
 export * from './feedback';
+export * from './admin';
 export * from './auth';

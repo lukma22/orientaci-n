@@ -6,11 +6,21 @@ import { RiasecDimension } from './common';
 // POST /api/assessments — requiere sesión; los datos del participante salen de su perfil
 // -----------------------------------------------------------------------------
 
+const MAX_TIMING_MS = 30 * 24 * 60 * 60_000;
+
 export const SubmitAssessmentRequest = z.object({
   /** Respuestas por clave de pregunta (riasec_01 → "4"). Se comprueban luego contra la base. */
   answers: z
     .record(z.string().max(40), z.union([z.string().max(10), z.number()]), { error: 'Respuestas inválidas.' })
     .refine((a) => Object.keys(a).length <= 200, 'Respuestas inválidas.'),
+  /**
+   * Cuándo se respondió y se cambió por última vez cada pregunta, en milisegundos
+   * antes del envío. Solo alimenta estadísticas: si llega mal, se ignora.
+   */
+  timings: z
+    .record(z.string().max(40), z.tuple([z.number().int().min(0).max(MAX_TIMING_MS), z.number().int().min(0).max(MAX_TIMING_MS)]))
+    .optional()
+    .catch(undefined),
 });
 export type SubmitAssessmentRequest = z.infer<typeof SubmitAssessmentRequest>;
 

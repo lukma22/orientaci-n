@@ -81,7 +81,7 @@ orientaci-n/
 1. **Frontend (`app/`, `components/`, `dapta/`, `lib/`)**: Gestiona la experiencia del usuario (portada, registro, cuestionario, dashboard, fichas y PDF). Nunca accede directamente a la base de datos ni contiene credenciales.
 2. **Adaptadores HTTP (`app/api/*`)**: Route Handlers finos que reciben peticiones REST (`/api/health`, `/api/assessments`, `/api/careers`, `/api/feedback`, `/api/admin/assessments`), delegan a `backend/services/` y traducen errores de dominio a códigos HTTP (`400`, `401`, `409`, `500`).
 3. **Backend (`backend/`)**: Orquesta los casos de uso. Valida entradas en `validators/`, recalcula puntajes RIASEC en el servidor con `@brujula/core`, impide encuestas duplicadas por correo, coordina el envío automático de resultados (`mail.service.ts`) y depende únicamente de las interfaces de `db/`.
-4. **Base de Datos (`db/` + `supabase/migrations/`)**: Implementa la persistencia mediante el patrón Repositorio (`AssessmentRepository`, `FeedbackRepository`). Si `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` están configuradas (ver `apps/web/.env.example`), usa Supabase; en desarrollo local sin credenciales, usa automáticamente almacenamiento en memoria sin afectar el funcionamiento actual.
+4. **Base de Datos (`db/` + `supabase/migrations/`)**: Implementa la persistencia mediante el patrón Repositorio (`AssessmentRepository`, `FeedbackRepository`). Requiere las credenciales de Supabase de `apps/web/.env.example`.
 
 Para más detalle técnico, consulta `docs/ARQUITECTURA.md` y `docs/ARQUITECTURA_CAPAS.md`.
 
@@ -116,13 +116,21 @@ Para más detalle técnico, consulta `docs/ARQUITECTURA.md` y `docs/ARQUITECTURA
 | `scripts/import-catalog.py` | Regenera los JSON desde el Excel; no es necesario para usar la web. |
 | `references/` | Referencias originales de las iteraciones anteriores. |
 
-## Persistencia y futura conexión
+## Persistencia
 
-Esta versión no hace llamadas a un backend de negocio. El perfil completado y el registro se conservan temporalmente en `sessionStorage` de esta pestaña para poder abrir carreras, volver y recargar. No existe una cuenta ni una base de datos. El cuestionario en curso permanece en memoria; recargar antes de terminar vuelve al inicio. «Repetir test» borra el resultado de la sesión tras confirmación. La descarga permite guardar una copia duradera en PDF.
+Cuentas, tests, respuestas, opiniones y catálogo se guardan en Supabase, siempre a través del servidor; sin sus credenciales la API responde 503. El navegador solo conserva una copia del resultado en `sessionStorage` para abrir las fichas sin esperar. El cuestionario en curso permanece en memoria: recargar antes de terminar vuelve al inicio. El servidor valida las respuestas y calcula los puntajes.
 
-Los contratos `AssessmentGateway` y `CareerGateway` separan la pantalla de sus fuentes de datos. Se podrán implementar adaptadores HTTP para guardar registros/respuestas, recibir los resultados calculados y consultar carreras sin reescribir los controles. El servidor deberá volver a validar y recalcular; los cálculos del navegador no deben ser la autoridad al guardar. No se incluyen claves de servidor en el frontend.
+El envío de correo usa SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` y `MAIL_FROM`; ver `apps/web/.env.example`). Sin esos datos el test se guarda igual y la ventana de correo avisa de que el envío no está disponible.
 
-El envío de correo usa SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` y `MAIL_FROM`; ver `apps/web/.env.example`). Sin esos datos el test se guarda igual y la ventana de correo avisa de que el envío no está disponible. El guardado de opiniones aún no está conectado en la interfaz.
+## Panel de administración
+
+Está en `/admin` y solo entra una cuenta con rol `admin`; quien se registra en la web es siempre participante. Para crear un administrador, con la migración 0005 aplicada (`node scripts/db-migrate.mjs`):
+
+```powershell
+$env:ADMIN_EMAIL='correo@ejemplo.com'; $env:ADMIN_PASSWORD='una-contraseña-larga'; node scripts/create-admin.mjs
+```
+
+La exportación operativa contiene datos personales. La anonimizada no incluye nombre ni correo, pero en cantones con pocos participantes conviene revisarla antes de compartirla.
 
 ## Verificación técnica
 
