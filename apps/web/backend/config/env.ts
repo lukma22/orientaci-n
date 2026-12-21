@@ -14,6 +14,8 @@ export interface EnvConfig {
   smtpUser: string | null;
   smtpPass: string | null;
   mailFrom: string | null;
+  /** Clave de la API de Brevo. Si está, el correo sale por HTTPS (Railway bloquea SMTP en planes sin Pro). */
+  brevoApiKey: string | null;
 }
 
 const read = (...names: string[]) => {
@@ -36,13 +38,14 @@ export function getEnvConfig(): EnvConfig {
     smtpUser: read('SMTP_USER'),
     smtpPass: read('SMTP_PASS'),
     mailFrom: read('MAIL_FROM'),
+    brevoApiKey: read('BREVO_API_KEY'),
   };
 }
 
-/** Envío de correo disponible (servidor, usuario, contraseña y remitente). */
+/** Envío de correo disponible: remitente y, además, la API de Brevo o los datos SMTP completos. */
 export function isMailConfigured(): boolean {
-  const { smtpHost, smtpUser, smtpPass, mailFrom } = getEnvConfig();
-  return Boolean(smtpHost && smtpUser && smtpPass && mailFrom);
+  const { smtpHost, smtpUser, smtpPass, mailFrom, brevoApiKey } = getEnvConfig();
+  return Boolean(mailFrom && (brevoApiKey || (smtpHost && smtpUser && smtpPass)));
 }
 
 /** Base de datos y Auth disponibles (las dos claves y la URL). */

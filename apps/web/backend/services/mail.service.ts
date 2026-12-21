@@ -132,33 +132,93 @@ ${panel(
  * Envía el perfil con el PDF adjunto al correo de la cuenta.
  * Nunca lanza: un fallo de correo no debe hacer fallar un test ya guardado.
  */
+const PDF_NAME = 'brujula-mi-perfil-y-carreras.pdf';
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+
+type OutgoingMail = ReturnType<typeof buildResultMail> & { to: string; pdf: Uint8Array };
+
+/** «Brújula <orientacion@x.ec>» → { name: 'Brújula', email: 'orientacion@x.ec' }. */
+export function parseMailFrom(from: string): { name?: string; email: string } {
+  const match = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  if (!match) return { email: from.trim() };
+  return match[1].trim() ? { name: match[1].trim(), email: match[2].trim() } : { email: match[2].trim() };
+}
+
+/** Error de envío con un código corto para el log (sin datos del participante). */
+class MailSendError extends Error {
+  constructor(readonly code: string, readonly responseCode?: number) {
+    super(code);
+    this.name = 'MailSendError';
+  }
+}
+
+/** Envío por la API HTTPS de Brevo (puerto 443: funciona en cualquier plan de Railway). */
+async function sendWithBrevo(apiKey: string, from: string, mail: OutgoingMail): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(BREVO_URL, {
+      method: 'POST',
+      headers: { 'api-key': apiKey, accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sender: parseMailFrom(from),
+        to: [{ email: mail.to }],
+        subject: mail.subject,
+        htmlContent: mail.html,
+        textContent: mail.text,
+        attachment: [{ name: PDF_NAME, content: Buffer.from(mail.pdf).toString('base64') }],
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (error) {
+    throw new MailSendError(error instanceof Error && error.name === 'TimeoutError' ? 'BREVO_TIMEOUT' : 'BREVO_NETWORK');
+  }
+  if (!response.ok) {
+    // Brevo responde { code, message }: el código basta para saber qué pasó (clave inválida, remitente sin verificar…).
+    const body = (await response.json().catch(() => null)) as { code?: string; message?: string } | null;
+    console.error('Brevo rechazó el envío:', response.status, body?.code ?? '', body?.message ?? '');
+    throw new MailSendError('BREVO_REJECTED', response.status);
+  }
+}
+
+/** Envío por SMTP (desarrollo local o planes que permiten SMTP saliente). */
+async function sendWithSmtp(env: ReturnType<typeof getEnvConfig>, mail: OutgoingMail): Promise<void> {
+  const host = env.smtpHost!;
+  const secure = env.smtpPort === 465;
+  const transport = nodemailer.createTransport({
+    host,
+    port: env.smtpPort,
+    secure,
+    // Fuera de la propia máquina, nunca se envía la contraseña sin cifrar.
+    requireTLS: !secure && !['localhost', '127.0.0.1'].includes(host),
+    auth: { user: env.smtpUser!, pass: env.smtpPass! },
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 15_000,
+  });
+  await transport.sendMail({
+    from: env.mailFrom!,
+    to: { name: '', address: mail.to },
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+    attachments: [{ filename: PDF_NAME, content: Buffer.from(mail.pdf), contentType: 'application/pdf' }],
+  });
+}
+
+/**
+ * Envía el perfil con el PDF adjunto al correo de la cuenta. Usa la API de Brevo
+ * si BREVO_API_KEY está configurada y, si no, SMTP.
+ * Nunca lanza: un fallo de correo no debe hacer fallar un test ya guardado.
+ */
 export async function sendAssessmentResultMail(input: ResultMailInput): Promise<MailDeliveryResult> {
   if (!isMailConfigured()) return { sent: false, reason: 'not_configured' };
   const env = getEnvConfig();
-  const host = env.smtpHost!;
   try {
     const font = await readPdfFont();
     const pdf = await createProfilePdf({ ...input.result, participant: input.participant }, input.result.careers, new Uint8Array(font));
-    const secure = env.smtpPort === 465;
-    const transport = nodemailer.createTransport({
-      host,
-      port: env.smtpPort,
-      secure,
-      // Fuera de la propia máquina, nunca se envía la contraseña sin cifrar.
-      requireTLS: !secure && !['localhost', '127.0.0.1'].includes(host),
-      auth: { user: env.smtpUser!, pass: env.smtpPass! },
-      connectionTimeout: 8_000,
-      greetingTimeout: 8_000,
-      socketTimeout: 15_000,
-    });
-    await transport.sendMail({
-      from: env.mailFrom!,
-      to: { name: '', address: input.participant.email },
-      ...buildResultMail(input),
-      attachments: [
-        { filename: 'brujula-mi-perfil-y-carreras.pdf', content: Buffer.from(pdf), contentType: 'application/pdf' },
-      ],
-    });
+    const mail: OutgoingMail = { ...buildResultMail(input), to: input.participant.email, pdf };
+    if (env.brevoApiKey) await sendWithBrevo(env.brevoApiKey, env.mailFrom!, mail);
+    else await sendWithSmtp(env, mail);
     return { sent: true };
   } catch (error) {
     // Sin el objeto completo: puede incluir la dirección del participante.

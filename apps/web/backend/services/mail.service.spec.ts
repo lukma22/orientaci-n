@@ -17,7 +17,7 @@ vi.mock('./questionnaire.service', () => ({ getActiveInstrument: vi.fn() }));
 
 import { emailMyAssessment } from './assessment.service';
 import { recommendCareersForProfile } from './career.service';
-import { buildResultMail, sendAssessmentResultMail } from './mail.service';
+import { buildResultMail, parseMailFrom, sendAssessmentResultMail } from './mail.service';
 
 const riasec = { R: 10, I: 95, A: 20, S: 85, E: 30, C: 40 };
 const user = { id: 'u1', email: 'ana@colegio.ec', fullName: 'Ana <b>', academicStage: 'Bachillerato', province: '', canton: '' } as UserRecord;
@@ -112,6 +112,52 @@ describe('mail.service', () => {
     expect(await sendAssessmentResultMail({ participant, result })).toEqual({ sent: false, reason: 'failed' });
     vi.stubEnv('SMTP_PASS', '');
     expect(await sendAssessmentResultMail({ participant, result })).toEqual({ sent: false, reason: 'not_configured' });
+  });
+});
+
+describe('envío por la API de Brevo', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('con BREVO_API_KEY envía por HTTPS (no SMTP), con remitente y PDF adjunto', async () => {
+    vi.stubEnv('BREVO_API_KEY', 'xkeysib-prueba');
+    vi.stubEnv('MAIL_FROM', 'Brújula <orientacion@colegio.ec>');
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ messageId: '<1@brevo>' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await sendAssessmentResultMail({ participant, result })).toEqual({ sent: true });
+    expect(recipients).toEqual([]);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect((init.headers as Record<string, string>)['api-key']).toBe('xkeysib-prueba');
+    const body = JSON.parse(String(init.body));
+    expect(body.sender).toEqual({ name: 'Brújula', email: 'orientacion@colegio.ec' });
+    expect(body.to).toEqual([{ email: 'ana@colegio.ec' }]);
+    expect(body.htmlContent).toContain('Ana &#60;b&#62;');
+    const pdf = await PDFDocument.load(Buffer.from(body.attachment[0].content, 'base64'));
+    expect(pdf.getPageCount()).toBe(1 + careers.length);
+  });
+
+  it('si Brevo rechaza o no responde, no lanza y lo marca como fallido', async () => {
+    vi.stubEnv('BREVO_API_KEY', 'xkeysib-prueba');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'unauthorized', message: 'Key not found' }), { status: 401 })));
+    expect(await sendAssessmentResultMail({ participant, result })).toEqual({ sent: false, reason: 'failed' });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+    expect(await sendAssessmentResultMail({ participant, result })).toEqual({ sent: false, reason: 'failed' });
+  });
+
+  it('basta la clave de Brevo y el remitente, sin datos SMTP', async () => {
+    vi.stubEnv('BREVO_API_KEY', 'xkeysib-prueba');
+    vi.stubEnv('SMTP_HOST', '');
+    vi.stubEnv('SMTP_PASS', '');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 201 })));
+    expect(await sendAssessmentResultMail({ participant, result })).toEqual({ sent: true });
+  });
+
+  it('lee el remitente con o sin nombre', () => {
+    expect(parseMailFrom('"Brújula" <a@b.ec>')).toEqual({ name: 'Brújula', email: 'a@b.ec' });
+    expect(parseMailFrom('<a@b.ec>')).toEqual({ email: 'a@b.ec' });
+    expect(parseMailFrom(' a@b.ec ')).toEqual({ email: 'a@b.ec' });
   });
 });
 
