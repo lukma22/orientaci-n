@@ -47,7 +47,12 @@ export const AdminPageQuery = z.object({ page: Page });
 
 export const AdminExportQuery = AdminParticipantFilters.extend({
   mode: z.enum(['operativo', 'analitico'], { error: 'Modo de exportación inválido.' }),
-  format: z.enum(['csv', 'xlsx'], { error: 'Formato de exportación inválido.' }),
+  format: z.enum(['csv', 'xlsx', 'pdf'], { error: 'Formato de exportación inválido.' }),
+});
+
+/** GET /api/admin/report: estadísticas del panel en PDF o Excel, con los filtros demográficos. */
+export const AdminReportQuery = AdminStatsFilters.extend({
+  format: z.enum(['pdf', 'xlsx'], { error: 'Formato de reporte inválido.' }),
 });
 
 // -----------------------------------------------------------------------------

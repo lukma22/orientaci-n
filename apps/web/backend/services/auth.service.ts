@@ -15,8 +15,9 @@ import {
   signOut,
   SupabaseAuthError,
 } from '../../db/client/supabase-auth';
+import { loginAttemptRepository, type LoginAttemptLimits } from '../../db/repositories/login-attempt.repository';
 import { clearSessionCookies, getAccessToken, getAuthUser, setSessionCookies } from '../auth/session';
-import { ConflictError, ForbiddenRequestError, UnauthorizedError } from '../errors/app-errors';
+import { ConflictError, ForbiddenRequestError, TooManyRequestsError, UnauthorizedError } from '../errors/app-errors';
 import { parseInput } from '../validators/parse';
 
 /** Mensaje único cuando un correo ya está registrado. */
@@ -139,23 +140,49 @@ export async function register(body: unknown): Promise<RegisterResponse> {
   return { user: toSessionUser(profile) };
 }
 
+/** Tres intentos fallidos seguidos bloquean el correo 10 minutos; los fallos se olvidan a los 15. */
+export const LOGIN_LIMITS: LoginAttemptLimits = { max: 3, windowSeconds: 15 * 60, lockSeconds: 10 * 60 };
+
+function lockedError(lockedUntil: string | null): TooManyRequestsError {
+  const minutes = lockedUntil ? Math.max(1, Math.ceil((Date.parse(lockedUntil) - Date.now()) / 60_000)) : LOGIN_LIMITS.lockSeconds / 60;
+  return new TooManyRequestsError(
+    `Demasiados intentos fallidos. Espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} antes de volver a intentarlo.`,
+  );
+}
+
+/**
+ * Inicio de sesión con límite de intentos: el intento se reserva en la base ANTES
+ * de comprobar la contraseña, así que ni peticiones simultáneas pasan del máximo.
+ * Un correo bloqueado no se comprueba contra Supabase aunque la contraseña sea buena.
+ */
 export async function login(body: unknown): Promise<SessionResponse> {
   const { email, password, remember } = parseInput(LoginRequest, body);
+  const key = email.trim().toLowerCase();
+  const attempt = await loginAttemptRepository.begin(key, LOGIN_LIMITS);
+  if (!attempt.allowed) throw lockedError(attempt.locked_until);
+
   let session: Awaited<ReturnType<typeof signInWithPassword>>;
   try {
     session = await signInWithPassword(email, password);
   } catch (error) {
-    if (error instanceof SupabaseAuthError) {
-      if (error.code === 'email_not_confirmed') {
-        throw new UnauthorizedError('Confirma tu correo con el enlace que te enviamos y vuelve a intentarlo.', AUTH_ERROR_CODES.emailNotConfirmed);
-      }
-      if (error.status === 400 || error.code === 'invalid_credentials') {
-        throw new UnauthorizedError('Correo o contraseña incorrectos.', AUTH_ERROR_CODES.invalidCredentials);
-      }
-      if (error.status === 429) throw new UnauthorizedError('Demasiados intentos. Espera unos minutos.', 'rate_limited');
+    if (error instanceof SupabaseAuthError && (error.status === 400 || error.code === 'invalid_credentials') && error.code !== 'email_not_confirmed') {
+      const { remaining, locked_until } = await loginAttemptRepository.fail(key, LOGIN_LIMITS);
+      if (locked_until) throw lockedError(locked_until);
+      throw new UnauthorizedError(
+        `Correo o contraseña incorrectos. Te ${remaining === 1 ? 'queda 1 intento' : `quedan ${remaining} intentos`} antes de esperar 10 minutos.`,
+        AUTH_ERROR_CODES.invalidCredentials,
+      );
     }
+    if (error instanceof SupabaseAuthError && error.code === 'email_not_confirmed') {
+      await loginAttemptRepository.success(key); // la contraseña era correcta
+      throw new UnauthorizedError('Confirma tu correo con el enlace que te enviamos y vuelve a intentarlo.', AUTH_ERROR_CODES.emailNotConfirmed);
+    }
+    // No se pudo comprobar (límite de Supabase, red): no cuenta como intento fallido.
+    await loginAttemptRepository.cancel(key).catch(() => undefined);
+    if (error instanceof SupabaseAuthError && error.status === 429) throw new UnauthorizedError('Demasiados intentos. Espera unos minutos.', 'rate_limited');
     throw error;
   }
+  await loginAttemptRepository.success(key);
   const account = await getUserRepository().findByAuthUserId(session.user.id);
   if (!account) throw new UnauthorizedError('Tu cuenta no tiene un perfil de Brújula. Regístrate de nuevo.');
   await setSessionCookies(session, { remember });

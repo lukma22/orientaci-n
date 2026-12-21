@@ -10,6 +10,7 @@ import {buildNativeConfig} from '../lib/brujula-config';
 import {fetchQuestionnaire,type Questionnaire} from '../lib/questionnaire';
 import {authGateway} from '../lib/auth';
 import {createAnswerTimer} from '../lib/answer-timing';
+import {SiteFooter} from '../components/SiteFooter';
 import {ASSESSMENT_ERROR_CODES,type RegisterResponse,type SessionResponse} from '../contracts';
 import {AssessmentRequestError,assessmentGateway,assessmentStore,type Assessment,type Participant} from '../lib/assessment';
 
@@ -140,5 +141,7 @@ export default function Page() {
     if(view==='login')return <Login header={header} notice={loginNotice} onLoggedIn={s=>void onLoggedIn(s)} onBack={()=>go('welcome')} onGoRegister={()=>go('register')}/>;
     return <Welcome header={header} onStart={start} questionCount={questionnaire?.questions.length??null}/>;
   }
-  return <main className="brujula-product">{body()}</main>;
+  // Sin pie durante el test (ocupa toda la pantalla) ni mientras algo carga o se guarda.
+  const footer=ready&&view!=='test'&&view!=='saving';
+  return <main className="brujula-product with-footer"><div className="product-body">{body()}</div>{footer?<SiteFooter/>:null}</main>;
 }

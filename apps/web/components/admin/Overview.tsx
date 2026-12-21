@@ -3,18 +3,18 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { AdminOverview, AdminParticipantsResponse } from '../../contracts';
 import { adminGateway, formatDate, formatDay, formatDuration, formatNumber, formatPercent, useAdminData } from '../../lib/admin';
-import { Columns, EmailStatus, Load, PageHeading, Panel, ResendButton, Segmented, Tile } from './ui';
+import { Columns, EmailStatus, Load, PageHeading, Panel, ReportButtons, ResendButton, Segmented, Tile } from './ui';
 
 export default function Overview() {
   const state = useAdminData('overview', AdminOverview);
   return <>
-    <PageHeading title="Resumen general">Participación, finalización del test y entrega de correos.</PageHeading>
+    <PageHeading title="Resumen general" actions={<ReportButtons/>}>Participación, finalización del test y entrega de correos.</PageHeading>
     <Load state={state}>{(o) => <>
       <dl className="adm-tiles">
         <Tile label="Usuarios registrados" value={formatNumber(o.users)} hint={o.notStarted ? `${formatNumber(o.notStarted)} sin empezar el test` : 'Todos empezaron el test'}/>
         <Tile label="Tasa de finalización" value={formatPercent(o.completed, o.users - o.notStarted)} hint="De quienes empezaron el test"/>
         <Tile label="Tiempo promedio del test" value={formatDuration(o.avgSeconds)}
-          hint={o.timedTests ? `Mediana: ${formatDuration(o.medianSeconds)} · ${o.timedTests === 1 ? '1 test medido' : `${formatNumber(o.timedTests)} tests medidos`}` : 'Se mide desde esta versión'}/>
+          hint={o.timedTests ? `Mediana: ${formatDuration(o.medianSeconds)} · ${o.timedTests === 1 ? '1 test medido' : `${formatNumber(o.timedTests)} tests medidos`}` : 'Aún sin tests medidos: se mide en los tests hechos desde la actualización del 20 de diciembre'}/>
       </dl>
       <div className="adm-grid">
         <Panel title="Evaluaciones por estado" hint="Abandonada: más de 24 horas sin terminar.">

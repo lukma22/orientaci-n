@@ -42,7 +42,25 @@ const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 const TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 
 /** Libro de Excel con una hoja: cabecera fija en negrita y filtros. El texto nunca se interpreta como fórmula. */
-export function toXlsx({ headers, rows }: Table, sheetName: string): Buffer {
+export function toXlsx(table: Table, sheetName: string): Buffer {
+  return toXlsxBook([{ name: sheetName, table }]);
+}
+
+/** Nombre de hoja válido: sin : \ / ? * [ ], 31 caracteres como máximo y sin repetirse. */
+function sheetNames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map((raw) => {
+    const base = raw.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || 'Hoja';
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base.slice(0, 27)} (${n})`;
+    used.add(name.toLowerCase());
+    return name;
+  });
+}
+
+/** Libro con una hoja por tabla, cada una con su cabecera fija en negrita y filtros. */
+export function toXlsxBook(sheets: { name: string; table: Table }[]): Buffer {
+  const names = sheetNames(sheets.map((s) => s.name));
   const row = (cells: Cell[], r: number, style = '') =>
     `<row r="${r}">${cells.map((value, c) => {
       const ref = `r="${columnName(c)}${r}"${style}`;
@@ -51,26 +69,33 @@ export function toXlsx({ headers, rows }: Table, sheetName: string): Buffer {
         ? `<c ${ref}><v>${value}</v></c>`
         : `<c ${ref} t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
     }).join('')}</row>`;
-  const cols = headers.map((h, c) => {
-    const width = Math.min(48, Math.max(h.length, ...rows.slice(0, 200).map((r) => String(r[c] ?? '').length)) + 3);
-    return `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`;
-  });
+  const worksheet = ({ headers, rows }: Table) => {
+    const cols = headers.map((h, c) => {
+      const width = Math.min(60, Math.max(h.length, ...rows.slice(0, 200).map((r) => String(r[c] ?? '').length)) + 3);
+      return `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`;
+    });
+    return `${HEAD}<worksheet ${MAIN}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+      + `<cols>${cols.join('')}</cols><sheetData>${row(headers, 1, ' s="1"')}${rows.map((r, i) => row(r, i + 2)).join('')}</sheetData>`
+      + `<autoFilter ref="A1:${columnName(headers.length - 1)}${rows.length + 1}"/></worksheet>`;
+  };
   return zip([
     ['[Content_Types].xml', `${HEAD}<Types xmlns="${PACKAGE}/content-types">`
       + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
       + '<Default Extension="xml" ContentType="application/xml"/>'
       + `<Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>`
-      + `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${TYPE}.worksheet+xml"/>`
+      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${TYPE}.worksheet+xml"/>`).join('')
       + `<Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`],
     ['_rels/.rels', `${HEAD}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml', `${HEAD}<workbook ${MAIN} xmlns:r="${REL}"><sheets><sheet name="${xml(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ['xl/_rels/workbook.xml.rels', `${HEAD}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${HEAD}<workbook ${MAIN} xmlns:r="${REL}"><sheets>`
+      + names.map((name, i) => `<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')
+      + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', `${HEAD}<Relationships xmlns="${PACKAGE}/relationships">`
+      + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+      + `<Relationship Id="rId${sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', `${HEAD}<styleSheet ${MAIN}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>`
       + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>'
       + '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-    ['xl/worksheets/sheet1.xml', `${HEAD}<worksheet ${MAIN}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
-      + `<cols>${cols.join('')}</cols><sheetData>${row(headers, 1, ' s="1"')}${rows.map((r, i) => row(r, i + 2)).join('')}</sheetData>`
-      + `<autoFilter ref="A1:${columnName(headers.length - 1)}${rows.length + 1}"/></worksheet>`],
+    ...sheets.map(({ table }, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, worksheet(table)]),
   ]);
 }
 

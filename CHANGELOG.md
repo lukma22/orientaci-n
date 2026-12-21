@@ -3,6 +3,111 @@
 Todos los cambios relevantes de Brújula se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 2026-12-20
+
+**Autor:** JoseMiguelSanmartin1999
+**Fecha:** 20 de diciembre de 2026
+
+Despliegue en Railway, gestión de roles desde el panel, correo por la API de Brevo, reportes en PDF
+y Excel, límite de intentos de inicio de sesión y pie de página.
+
+### Añadido
+
+#### Despliegue en Railway
+- `railway.json`: compila con `npm run build`, arranca con `npx next start apps/web -H 0.0.0.0`
+  (el script `start` escucha solo en `127.0.0.1`, inaccesible para Railway) y usa `/api/health`
+  como healthcheck. El flujo local (`npm run dev`, `npm start`) no cambia.
+- Instructivo de despliegue (documento aparte): requisitos, servicio, variables, migraciones,
+  dominio, verificación y problemas frecuentes.
+
+#### Roles desde el panel (`/admin/roles`)
+- Quien se registra entra como participante; un administrador busca su cuenta y le da o le quita el
+  rol de administrador, con confirmación en dos pasos.
+- Muestra los últimos 10 cambios de rol (quién, a quién, cuándo).
+- Migración `0006_admin_roles.sql`: tabla `role_changes` y funciones `admin_set_role` y
+  `admin_list_accounts`. Las reglas se comprueban en la base, en la misma transacción que el
+  cambio: quien cambia debe ser administrador, nadie cambia su propio rol, siempre queda al menos
+  un administrador y una cuenta creada con `create-admin.mjs` (sin datos de participante) no puede
+  pasar a participante.
+- `GET /api/admin/accounts` y `PATCH /api/admin/accounts/[id]/role`. `adminRoute` entrega al
+  handler el administrador verificado.
+
+#### Reportes en PDF y Excel
+- **Reporte de estadísticas** (`GET /api/admin/report?format=pdf|xlsx`): resumen general, perfil
+  RIASEC por dimensión, códigos más frecuentes y análisis de las 36 preguntas. Botones en Resumen
+  general, Perfil vocacional y Análisis de preguntas, con los filtros de etapa, provincia y cantón
+  aplicados. El Excel trae una hoja por sección.
+- **Participantes en PDF** desde Participantes → Exportar (solo modo operativo: el anonimizado
+  tiene demasiadas columnas para una página).
+- `backend/services/admin-pdf.ts`: tablas que continúan en varias páginas repitiendo la cabecera,
+  texto partido en líneas, números con formato de Ecuador y numeración de páginas.
+- `toXlsxBook()`: libros de Excel con varias hojas.
+
+#### Inicio de sesión
+- Botón **Mostrar/Ocultar** en el campo de contraseña (inicio de sesión y registro).
+- **Máximo 3 intentos fallidos por correo**: tras cada fallo indica cuántos quedan; al tercero el
+  correo queda bloqueado 10 minutos, aunque después se escriba la contraseña correcta. Los fallos
+  se olvidan 15 minutos después del último. Aplica también a los administradores.
+- Migración `0007_login_attempts.sql`: tabla `login_attempts` y funciones `login_attempt_*`. El
+  intento se reserva antes de comprobar la contraseña, así que ni peticiones simultáneas superan el
+  máximo; si Supabase no responde, el intento no cuenta.
+
+#### Envío de correo por la API de Brevo
+- Con `BREVO_API_KEY`, el perfil se envía por HTTPS (`api.brevo.com`) en lugar de SMTP. Railway
+  bloquea los puertos SMTP (587 y 465) por debajo del plan Pro y el envío fallaba con `ETIMEDOUT`.
+  Sin la clave se sigue usando SMTP (desarrollo local).
+- El remitente sale de `MAIL_FROM` («Nombre <correo>») y debe estar verificado en Brevo.
+
+#### Pie de página
+- `components/SiteFooter.tsx` en inicio, registro, inicio de sesión, resultados y ficha de carrera
+  (no durante el test ni en las pantallas de carga): marca, aviso de que es una orientación, fuente
+  del test y del desempleo (ENEMDU, INEC) y referencia a la Ley Orgánica de Protección de Datos
+  Personales, alineada con el consentimiento del registro.
+
+### Cambiado
+- La fuente del PDF se busca tanto en `apps/web` como en la raíz del repo
+  (`backend/services/pdf-font.ts`), porque con `next start apps/web` el proceso arranca en la raíz.
+- La tarjeta «Tiempo promedio del test» explica que solo se miden los tests hechos desde la
+  actualización del 20 de diciembre: los anteriores no registraban el inicio.
+
+### Corregido
+- **El correo no se enviaba en producción:** primero por la ruta de la fuente del PDF y después por
+  el bloqueo de SMTP en Railway (ver Brevo).
+- **«Tiempo promedio del test» vacío:** no era un error de cálculo. Los tests existentes (11 y 12 de
+  diciembre) son anteriores al registro del inicio, así que su duración era cero.
+
+### Seguridad
+- Revisión del JWT de sesión: solo HS256 (rechaza `alg: none`), firma comparada en tiempo
+  constante, emisor, audiencia y caducidad absoluta validados, secreto de al menos 32 caracteres y
+  cookies `httpOnly` y `Secure`. El rol no viaja en el token: se lee de la base en cada petición,
+  así que un cambio de rol vale de inmediato. Un test lo comprueba.
+- `BRUJULA_ADMIN_TOKEN` (ruta antigua `/api/admin/assessments`) se compara en tiempo constante.
+- Límite de intentos de inicio de sesión (ver arriba). Consecuencia propia de la regla: quien
+  conozca un correo puede bloquearlo 10 minutos con 3 intentos fallidos.
+
+### Configuración necesaria
+- Migraciones `0006` y `0007` (`node scripts/db-migrate.mjs`) **antes** de publicar el código: el
+  nuevo inicio de sesión necesita la tabla `login_attempts`. Ya están aplicadas en producción.
+- En Railway: `BREVO_API_KEY` y `MAIL_FROM` con un remitente verificado en Brevo. Las variables
+  `SMTP_*` ya no hacen falta allí.
+
+### Verificación
+- Typecheck, 722 tests unitarios y build de producción correctos.
+- Tests nuevos: reglas de cambio de rol, token administrativo, claims del JWT, envío por Brevo
+  (cabeceras, remitente, PDF adjunto, rechazos), fuente del PDF desde las dos carpetas, límite de
+  intentos (avisos, bloqueo, éxito, fallo de red) y reportes (hojas del Excel, PDF de varias
+  páginas, PDF de participantes).
+- PDF de muestra revisados visualmente con datos de prueba.
+- Funciones de bloqueo probadas en la base de producción con un correo ficticio (permitido,
+  permitido, bloqueo al tercero, rechazo de 10 minutos); el registro de prueba se borró.
+- Sin probar en el navegador: la sección Roles, los botones de reporte, el bloqueo en la pantalla
+  de inicio de sesión y el pie de página.
+
+### Operaciones en la base de producción
+- Se borraron todos los datos de participantes para entregar la base vacía: 2 cuentas (perfil y
+  acceso de Supabase Auth), 2 tests, 72 respuestas, 8 recomendaciones y 2 cambios de rol. Se
+  conservaron la cuenta de administrador y el catálogo (36 preguntas, 657 carreras).
+
 ## [Sin publicar] — 2026-12-13
 
 **Autor:** JoseMiguelSanmartin1999

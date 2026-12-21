@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { CONSENT_TEXT, CONSENT_VERSION } from '@brujula/core';
 import places from '../data/ecuador.json';
 import { ACADEMIC_STAGES, type Participant } from '../lib/assessment';
@@ -7,6 +7,18 @@ import { authGateway } from '../lib/auth';
 import type { RegisterResponse, SessionResponse } from '../contracts';
 import { Compass } from './StageProgress';
 import { Icon } from './Icons';
+
+/** Campo de contraseña con botón para mostrarla u ocultarla. */
+function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [visible, setVisible] = useState(false);
+  return <div className="password-field">
+    <input {...props} type={visible ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false}/>
+    <button type="button" className="password-toggle" onClick={() => setVisible((v) => !v)}
+      aria-controls={props.id} aria-pressed={visible} aria-label={visible ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}>
+      {visible ? 'Ocultar' : 'Mostrar'}
+    </button>
+  </div>;
+}
 
 // -----------------------------------------------------------------------------
 // Cabecera y botones de sesión
@@ -106,7 +118,7 @@ export function Registration({ header, onRegistered, onBack, onGoLogin }: {
       <label htmlFor="participant-email">Correo electrónico</label>
       <input id="participant-email" name="email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setError('');}}/>
       <label htmlFor="participant-password">Contraseña</label>
-      <input id="participant-password" name="password" type="password" autoComplete="new-password" placeholder="Mínimo 8 caracteres" required minLength={8} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)}/>
+      <PasswordInput id="participant-password" name="password" autoComplete="new-password" placeholder="Mínimo 8 caracteres" required minLength={8} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)}/>
       <label htmlFor="academic-stage">¿En qué etapa estás?</label>
       <select id="academic-stage" required value={academicStage} onChange={e=>setStage(e.target.value)}>
         <option value="" disabled>Selecciona tu etapa académica</option>
@@ -169,7 +181,7 @@ export function Login({ header, onLoggedIn, onBack, onGoRegister, notice }: {
       <label htmlFor="login-email">Correo electrónico</label>
       <input id="login-email" name="email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setError('');}}/>
       <label htmlFor="login-password">Contraseña</label>
-      <input id="login-password" name="password" type="password" autoComplete="current-password" required maxLength={72} value={password} onChange={e=>{setPassword(e.target.value);setError('');}}/>
+      <PasswordInput id="login-password" name="password" autoComplete="current-password" required maxLength={72} value={password} onChange={e=>{setPassword(e.target.value);setError('');}}/>
       <label className="consent-field" htmlFor="login-remember">
         <input id="login-remember" name="remember" type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
         <span>Recuérdame (mantener la sesión abierta 30 días)</span>

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { AdminQuestionStats, AdminRiasecStats, SCORE_BUCKETS } from '../../contracts';
 import { formatNumber, formatPercent, toQuery, useAdminData, type Filters } from '../../lib/admin';
-import { Columns, dimensionName, Load, PageHeading, Panel, Segmented, StatsFilters, Tile } from './ui';
+import { Columns, dimensionName, Load, PageHeading, Panel, ReportButtons, Segmented, StatsFilters, Tile } from './ui';
 
 const NoData = () => <div className="adm-panel adm-empty"><p>No hay tests completados con estos filtros.</p></div>;
 
@@ -14,7 +14,7 @@ export function RiasecStats() {
   const [filters, setFilters] = useState<Filters>({});
   const state = useAdminData(`riasec${toQuery(filters)}`, AdminRiasecStats);
   return <>
-    <PageHeading title="Perfil vocacional">Códigos RIASEC y puntajes de los tests completados. Los filtros se combinan.</PageHeading>
+    <PageHeading title="Perfil vocacional" actions={<ReportButtons filters={filters}/>}>Códigos RIASEC y puntajes de los tests completados. Los filtros se combinan.</PageHeading>
     <StatsFilters filters={filters} onChange={setFilters} total={state.data?.total}/>
     <Load state={state}>{(s) => {
       if (!s.total) return <NoData/>;
@@ -73,7 +73,7 @@ export function QuestionStats() {
   const [order, setOrder] = useState<'position' | 'contrast' | 'corrected'>('position');
   const state = useAdminData(`questions${toQuery(filters)}`, AdminQuestionStats);
   return <>
-    <PageHeading title="Análisis de preguntas">Detecta preguntas en las que casi todos contestan igual o que muchos corrigen.</PageHeading>
+    <PageHeading title="Análisis de preguntas" actions={<ReportButtons filters={filters}/>}>Detecta preguntas en las que casi todos contestan igual o que muchos corrigen.</PageHeading>
     <StatsFilters filters={filters} onChange={setFilters} total={state.data?.total}/>
     <Load state={state}>{(s) => {
       if (!s.total) return <NoData/>;

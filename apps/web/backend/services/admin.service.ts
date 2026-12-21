@@ -27,6 +27,8 @@ import { adminRepository, type ParticipantRow } from '../../db/repositories/admi
 import { ConflictError, ForbiddenRequestError, NotFoundError, ValidationError } from '../errors/app-errors';
 import { parseInput } from '../validators/parse';
 import { toCsv, toXlsx, type Cell, type Table } from './admin-export';
+import { toPdf } from './admin-pdf';
+import { filtersText } from './admin-report';
 import { describeAssessment, sendAssessmentTo } from './assessment.service';
 import { engineHollandCodes } from './career.service';
 import { getActiveInstrument } from './questionnaire.service';
@@ -133,9 +135,13 @@ const localDate = (iso: string | null): Cell =>
 
 export async function exportParticipants(query: unknown): Promise<{ file: Buffer; filename: string; contentType: string }> {
   const { mode, format, ...filters } = parseInput(AdminExportQuery, query);
+  if (format === 'pdf' && mode !== 'operativo') {
+    throw new ValidationError('El PDF solo está disponible en el modo operativo: los datos anonimizados tienen demasiadas columnas para una página.');
+  }
   let table: Table;
+  let participants: ParticipantRow[] = [];
   if (mode === 'operativo') {
-    const rows = await allPages(async (limit, offset) => (await adminRepository.participants(filters, limit, offset)).items);
+    const rows = participants = await allPages(async (limit, offset) => (await adminRepository.participants(filters, limit, offset)).items);
     table = {
       headers: ['Nombre', 'Correo', 'Etapa académica', 'Provincia', 'Cantón', 'Fecha de registro', 'Estado del test',
         'Test completado', 'Código RIASEC', ...RIASEC_DIMENSIONS, 'Estado del correo', 'Correo enviado'],
@@ -157,6 +163,32 @@ export async function exportParticipants(query: unknown): Promise<{ file: Buffer
     };
   }
   const today = String(localDate(new Date().toISOString())).slice(0, 10);
+  if (format === 'pdf') {
+    const rows = participants;
+    const extra = [filters.q && `Búsqueda: ${filters.q}`, filters.code && `Código: ${filters.code}`, filters.status && `Test: ${STATUS_TEXT[filters.status]}`,
+      filters.email && `Correo: ${filters.email === 'unsent' ? 'Sin enviar' : EMAIL_TEXT[filters.email]}`,
+      (filters.from || filters.to) && `Registro: ${filters.from ?? '…'} a ${filters.to ?? '…'}`].filter(Boolean);
+    const file = await toPdf({
+      title: 'Participantes · Brújula',
+      meta: [
+        `Generado: ${localDate(new Date().toISOString())}`,
+        `${filtersText(filters)}${extra.length ? ` · ${extra.join(' · ')}` : ''}`,
+        `${rows.length === 1 ? '1 participante' : `${rows.length} participantes`}. Contiene datos personales: compártelo solo con quien deba verlos.`,
+      ],
+      landscape: true,
+      sections: [{
+        heading: 'Participantes',
+        table: {
+          headers: ['Nombre', 'Correo', 'Etapa académica', 'Ubicación', 'Registro', 'Test', 'Completado', 'Código', 'Correo de resultados'],
+          rows: rows.map((p) => [p.full_name, p.email, p.academic_stage, [p.canton, p.province].filter(Boolean).join(', ') || '—',
+            localDate(p.registered_at), STATUS_TEXT[p.status], localDate(p.completed_at) ?? '—', p.riasec_code ?? '—',
+            p.email_status ? EMAIL_TEXT[p.email_status] : '—']),
+        },
+        widths: [14, 18, 10, 12, 9, 8, 9, 5, 8],
+      }],
+    });
+    return { file, filename: `brujula-participantes-${today}.pdf`, contentType: 'application/pdf' };
+  }
   return {
     file: format === 'csv' ? toCsv(table) : toXlsx(table, mode === 'operativo' ? 'Participantes' : 'Datos anonimizados'),
     filename: `brujula-${mode}-${today}.${format}`,

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { RIASEC_LABELS, type RiasecDimension } from '@brujula/core';
 import places from '../../data/ecuador.json';
 import { ACADEMIC_STAGES, type AdminParticipant } from '../../contracts';
-import { adminGateway, formatNumber, type Filters } from '../../lib/admin';
+import { adminGateway, formatNumber, toQuery, type Filters } from '../../lib/admin';
 
 // Piezas comunes del panel de administración.
 
@@ -34,6 +34,16 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 }) {
   return <div className="adm-segmented" role="group" aria-label={label}>{options.map(([key, text]) =>
     <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}>{text}</button>)}</div>;
+}
+
+/** Descarga el reporte de estadísticas (PDF o Excel) con los filtros de etapa y lugar aplicados. */
+export function ReportButtons({ filters = {} }: { filters?: Filters }) {
+  const { stage, province, canton } = filters;
+  const href = (format: 'pdf' | 'xlsx') => `/api/admin/report${toQuery({ stage, province, canton, format })}`;
+  return <div className="adm-actions">
+    <a className="adm-button" href={href('pdf')} download>Reporte PDF</a>
+    <a className="adm-button" href={href('xlsx')} download>Reporte Excel</a>
+  </div>;
 }
 
 // -----------------------------------------------------------------------------

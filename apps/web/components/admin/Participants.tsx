@@ -94,7 +94,8 @@ function ExportPanel({ filters }: { filters: Filters }) {
       : 'Sin nombre, correo ni fecha exacta: un ID, etapa, ubicación, mes, las 36 respuestas y los puntajes. Solo incluye tests completados y usa los filtros de etapa, provincia, cantón y código.'}</p>
     {mode === 'analitico' ? <p className="adm-text">En cantones con muy pocos participantes, la combinación de etapa y lugar podría identificar a alguien. Revísalo antes de compartir el archivo.</p> : null}
     {ignored ? <p className="adm-notice">Los demás filtros aplicados no se usan en este modo, para no identificar a quienes salen en el archivo.</p> : null}
-    <div className="adm-actions"><a className="adm-button adm-button-primary" href={href('xlsx')} download>Descargar Excel</a><a className="adm-button" href={href('csv')} download>Descargar CSV</a></div>
+    <div className="adm-actions"><a className="adm-button adm-button-primary" href={href('xlsx')} download>Descargar Excel</a><a className="adm-button" href={href('csv')} download>Descargar CSV</a>
+      {mode === 'operativo' ? <a className="adm-button" href={href('pdf')} download>Descargar PDF</a> : null}</div>
   </Panel>;
 }
 
